@@ -13,6 +13,7 @@ from APP.seged import ez_a_tanev, evnyito, kov_evnyito
 from github import Github, Auth
 import markdown
 from django.views.decorators.http import require_POST
+from django.db.models import Prefetch
 
 NINCS_REPO = "NINCS_REPO"
 # a mentorált még nem változtatta meg a default repo linket azaz a https://github.com/ -ot.
@@ -81,7 +82,9 @@ def kozossegi_szolgalat_user(request: HttpRequest, userid: int) -> HttpResponse:
     a_user = User.objects.filter(id=userid).first()
     if a_user is None:
         return SajatResponse(request, 'Ilyen felhasználó nincs.')
-    orak = KozossegiSzolgalatiOra.objects.filter(user=a_user).order_by('sorszam')
+    orak = KozossegiSzolgalatiOra.objects.filter(user=a_user).order_by('sorszam').prefetch_related(
+        Prefetch('biralatok', queryset=Biralat.objects.select_related('mo__hf').order_by('ido', 'id'))
+    )
     context = {
         'a_user': a_user,
         'orak': orak,
