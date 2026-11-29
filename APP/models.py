@@ -346,16 +346,17 @@ class Temakor(models.Model):
 
 class Feladat(models.Model):
     nev = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=50)
     url = models.URLField()
     temai = models.ManyToManyField(Temakor)
     megoldas = models.TextField(blank=True, null=True)
     javitas = models.TextField(blank=True, null=True)
     
     def backup_mezonevek():
-        return ['nev', 'url', 'temai_idset']
+        return ['nev', 'url', 'temai_idset', 'slug']
     
     def backup_elem(r) -> list:
-        return [r.nev, r.url, id_stringlista(r.temai)]
+        return [r.nev, r.url, id_stringlista(r.temai), r.slug]
 
     def backup():
         backup(Feladat, 'Feladat')
