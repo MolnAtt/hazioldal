@@ -70,17 +70,17 @@ def index(request: HttpRequest) -> HttpResponse:
         return redirect('tanar_csoportvalasztas')
     return redirect('mentoralt_ellenorzes')
 
-KEZDOLAP_KARTYAK = [
-    {'felirat': 'Napló', 'link': '/naplo/', 'aktiv': True},
-    {'felirat': 'Házi feladatok', 'link': '/hazioldal/mentoralt/ellenorzes/', 'aktiv': True},
-    {'felirat': 'Közösségi szolgálat', 'link': '/hazioldal/kozossegi_szolgalat/', 'aktiv': False},
-    {'felirat': 'Kampányok', 'link': '/hazioldal/kampany/', 'aktiv': False},
-]
 
 @login_required
 def kezdolap(request: HttpRequest) -> HttpResponse:
-    kartyak = [k for k in KEZDOLAP_KARTYAK if k['aktiv']]
-    return render(request, 'kezdolap.html', {'kartyak': kartyak})
+    KEZDOLAP_KARTYAK = [
+        {'felirat': 'Napló', 'link': '/naplo/', 'aktiv': True},
+        {'felirat': 'Házi feladatok', 'link': '/hazioldal/mentoralt/ellenorzes/', 'aktiv': True},
+        {'felirat': 'Közösségi szolgálat', 'link': '/hazioldal/kozossegi_szolgalat/', 'aktiv': True},
+        {'felirat': 'Kampányok', 'link': '/hazioldal/kampany/', 'aktiv': False},
+    ]
+
+    return render(request, 'kezdolap.html', {'kartyak': [k for k in KEZDOLAP_KARTYAK if k['aktiv']]})
 
 def _kozossegi_szolgalat_felugyelo(user: User) -> bool:
     return tagja(user, ['tanar', 'adminisztrator'])
