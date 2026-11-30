@@ -53,19 +53,20 @@ def kozossegi_szolgalat(request: HttpRequest) -> HttpResponse:
     if not _kozossegi_szolgalat_felugyelo(request.user):
         return redirect('kozossegi_szolgalat_user', userid=request.user.id)
 
-    if tagja(request.user, ['adminisztrator']):
-        csoportok = [hc.group for hc in HaziCsoport.objects.select_related('group')]
-    else:
-        csoportok = [t.csoport for t in Tanit.objects.filter(tanar=request.user).select_related('csoport')]
+    csoportok = HaziCsoport.objects.select_related('group')
+    if not tagja(request.user, ['adminisztrator']):
+        csoportok = csoportok.filter(
+            group_id__in=Tanit.objects.filter(tanar=request.user).values('csoport_id')
+        )
 
-    csoportok = sorted(set(csoportok), key=lambda g: g.name)
+    csoportok = csoportok.order_by('ev', 'group__name')
     osszegek = {}
     for o in KozossegiSzolgalatiOra.objects.all():
         osszegek[o.user_id] = osszegek.get(o.user_id, 0) + o.ora
 
     csoportsorok = []
     for csoport in csoportok:
-        diakok = csoport.user_set.exclude(groups__name__in=['tanar', 'adminisztrator']).order_by('last_name', 'first_name', 'username')
+        diakok = csoport.group.user_set.exclude(groups__name__in=['tanar', 'adminisztrator']).order_by('last_name', 'first_name', 'username')
         csoportsorok.append({
             'csoport': csoport,
             'diakok': [
