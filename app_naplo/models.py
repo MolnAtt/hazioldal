@@ -1,6 +1,7 @@
 from django.db import models
 from django.contrib.auth.models import User, Group
 from APP.models import Tanit
+from APP.seged import evfolyam_szamitas
 from django.contrib.postgres.fields import ArrayField
 from rest_framework.response import Response
 from rest_framework import status
@@ -37,6 +38,10 @@ class NaploCsoport(models.Model):
     @property
     def osztaly(self):
         return f'{self.ev}.{self.szekcio}'
+
+    @property
+    def evfolyam(self):
+        return evfolyam_szamitas(self.ev)
 
     def __str__(self):
         return f'{self.osztaly} {self.tagozat}'

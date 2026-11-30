@@ -1,5 +1,10 @@
 from django.contrib import admin
-from .models import Dolgozat, Lezaras, Tema
+from django import forms
+from django.contrib.admin.widgets import FilteredSelectMultiple
+from django.core.exceptions import PermissionDenied
+from APP.admin import TanuloValaszto
+from APP.models import Git
+from .models import Dolgozat, Lezaras, Tema, NaploCsoport
 from django.contrib.auth.models import User, Group
 from .forms import DolgozatForm
 
@@ -61,3 +66,38 @@ class TemaAdmin(admin.ModelAdmin):
     
 admin.site.register(Tema, TemaAdmin)
 
+
+class NaploCsoportAdminForm(forms.ModelForm):
+    tanulok = TanuloValaszto(
+        queryset=Git.objects.select_related('user').order_by('user__last_name', 'user__first_name', 'user__username'),
+        required=False,
+        label='Tanulók',
+        help_text='Másik naplócsoporthoz rendelt profil kiválasztása áthelyezi azt ebbe a csoportba.',
+        widget=FilteredSelectMultiple('tanulók', False),
+    )
+
+    class Meta:
+        model = NaploCsoport
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial['tanulok'] = self.instance.tanulok.all()
+
+
+@admin.register(NaploCsoport)
+class NaploCsoportAdmin(admin.ModelAdmin):
+    form = NaploCsoportAdminForm
+    list_display = ['__str__', 'group', 'ev', 'evfolyam', 'szekcio', 'tagozat', 'egyeb']
+    ordering = ['ev', 'szekcio']
+    list_per_page = 200
+
+    def save_related(self, request, form, formsets, change):
+        if 'tanulok' in form.changed_data and not request.user.has_perm('APP.change_git'):
+            raise PermissionDenied
+        super().save_related(request, form, formsets, change)
+        if 'tanulok' in form.changed_data:
+            tanulok = form.cleaned_data['tanulok']
+            form.instance.tanulok.exclude(pk__in=tanulok).update(naplocsoport=None)
+            tanulok.update(naplocsoport=form.instance)

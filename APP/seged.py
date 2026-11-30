@@ -40,6 +40,17 @@ def evnyito(ev:int):
 def kov_evnyito(ev:int):
     return datetime(year=ev+1, month=9, day=1)
 
+def evfolyam_szamitas(ev:int):
+    """ev: kezdés évének két számjegye (26 -> 2026/2027). 'NY', 9, 10, ... vagy None, ha még nem kezdődött el."""
+    most = datetime.now(pytz.timezone('Europe/Budapest'))
+    tanev = most.year if most.month >= 9 else most.year - 1
+    eltelt = tanev - (2000 + ev)
+    if eltelt < 0:
+        return None
+    if eltelt == 0:
+        return 'NY'
+    return 8 + eltelt
+
 
 
 

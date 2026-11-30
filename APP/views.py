@@ -12,8 +12,45 @@ import local_settings
 from APP.seged import ez_a_tanev, evnyito, kov_evnyito
 from github import Github, Auth
 import markdown
+import unicodedata
 from django.views.decorators.http import require_POST
 from django.db.models import Prefetch
+
+MAGYAR_BETUK = (
+    'a', 'b', 'c', 'cs', 'd', 'dz', 'dzs', 'e', 'f', 'g', 'gy', 'h',
+    'i', 'j', 'k', 'l', 'ly', 'm', 'n', 'ny', 'o', 'ö', 'p', 'q',
+    'r', 's', 'sz', 't', 'ty', 'u', 'ü', 'v', 'w', 'x', 'y', 'z', 'zs',
+)
+MAGYAR_BETUREND = {betu: index for index, betu in enumerate(MAGYAR_BETUK)}
+HOSSZU_MAGANHANGZOK = {'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ő': 'ö', 'ú': 'u', 'ű': 'ü'}
+TOBBJEGYU_BETUK = ('dzs', 'cs', 'dz', 'gy', 'ly', 'ny', 'sz', 'ty', 'zs')
+
+
+def magyar_beturend(szoveg):
+    szoveg = unicodedata.normalize('NFC', szoveg.casefold())
+    elsodleges, masodlagos = [], []
+    i = 0
+    while i < len(szoveg):
+        dupla = next((b for b in TOBBJEGYU_BETUK if szoveg.startswith(b[0] + b, i)), None)
+        betu = dupla or next((b for b in TOBBJEGYU_BETUK if szoveg.startswith(b, i)), None)
+        if betu:
+            ismetles = 2 if dupla else 1
+            elsodleges.extend([(1, MAGYAR_BETUREND[betu])] * ismetles)
+            masodlagos.extend([0] * ismetles)
+            i += len(betu) + (1 if dupla else 0)
+            continue
+
+        karakter = szoveg[i]
+        alap = HOSSZU_MAGANHANGZOK.get(karakter, karakter)
+        if alap in MAGYAR_BETUREND:
+            elsodleges.append((1, MAGYAR_BETUREND[alap]))
+            masodlagos.append(int(karakter != alap))
+        else:
+            elsodleges.append((0 if not karakter.isalnum() else 2, ord(karakter)))
+            masodlagos.append(0)
+        i += 1
+    return elsodleges, masodlagos
+
 
 NINCS_REPO = "NINCS_REPO"
 # a mentorált még nem változtatta meg a default repo linket azaz a https://github.com/ -ot.
@@ -608,9 +645,9 @@ def uj_tanar_ellenorzes(request:HttpRequest, ev1:int, ev2:int, csoport:str) -> H
     a_group = Group.objects.filter(name=csoport).first()
     if a_group==None:
         return SajatResponse(request, 'ilyen csoport nincs')
-    a_userek = [
+    a_userek = sorted([
         u for u in Mentoral.tjai(request.user) if u.groups.filter(name=csoport).exists()
-        ]
+        ], key=lambda u: (magyar_beturend(u.last_name), magyar_beturend(u.first_name), u.username.casefold(), u.pk))
     a_userek_mentorai = [Mentoral.oi(user) for user in a_userek]
 
     a_csoport_kituzesei = [ k for k in Kituzes.objects.filter(group=a_group, ido__gte=szept_1(ev1), ido__lte=aug_31(ev2)) ]

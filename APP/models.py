@@ -7,7 +7,7 @@ from django.contrib.auth.models import User, Group
 from datetime import datetime, timezone, timedelta
 from django.utils import timezone as tz
 from django.utils import dateformat
-from APP.seged import ez_a_tanev, evnyito, kov_evnyito
+from APP.seged import ez_a_tanev, evnyito, kov_evnyito, evfolyam_szamitas
 from github import Github, Auth
 import os
 
@@ -111,6 +111,10 @@ class HaziCsoport(models.Model):
     @property
     def osztaly(self):
         return f'{self.ev}.{self.szekcio}'
+
+    @property
+    def evfolyam(self):
+        return evfolyam_szamitas(self.ev)
     
     def __str__(self):
         return f'{self.osztaly} {self.tagozat}'
@@ -133,6 +137,7 @@ class HaziCsoport(models.Model):
 class Git(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     hazicsoport = models.ForeignKey(HaziCsoport, on_delete=models.SET_NULL, null=True, blank=True, related_name='tanulok')
+    naplocsoport = models.ForeignKey('app_naplo.NaploCsoport', on_delete=models.SET_NULL, null=True, blank=True, related_name='tanulok')
     username = models.CharField(max_length=255)
     email = models.CharField(max_length=255)
     platform = models.CharField(max_length=255)
