@@ -1,6 +1,6 @@
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib.auth.decorators import login_required
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
 from .models import *
 from django.contrib.auth.models import Group, User
 from django.contrib.auth.decorators import user_passes_test
@@ -13,6 +13,7 @@ from APP.seged import ez_a_tanev, evnyito, kov_evnyito
 from github import Github, Auth
 import markdown
 from django.views.decorators.http import require_POST
+from django.db.models import Prefetch
 
 NINCS_REPO = "NINCS_REPO"
 # a mentorált még nem változtatta meg a default repo linket azaz a https://github.com/ -ot.
@@ -44,16 +45,66 @@ def kezdolap(request: HttpRequest) -> HttpResponse:
 
     return render(request, 'kezdolap.html', {'kartyak': [k for k in KEZDOLAP_KARTYAK if k['aktiv']]})
 
+def _kozossegi_szolgalat_felugyelo(user: User) -> bool:
+    return tagja(user, ['tanar', 'adminisztrator'])
+
 @login_required
 def kozossegi_szolgalat(request: HttpRequest) -> HttpResponse:
-    orak = KozossegiSzolgalatiOra.objects.filter(user=request.user).order_by('sorszam')
-    return render(request, 'kozossegi_szolgalat.html', {'orak': orak})
+    if not _kozossegi_szolgalat_felugyelo(request.user):
+        return redirect('kozossegi_szolgalat_user', userid=request.user.id)
+
+    csoportok = HaziCsoport.objects.select_related('group')
+    if not tagja(request.user, ['adminisztrator']):
+        csoportok = csoportok.filter(
+            group_id__in=Tanit.objects.filter(tanar=request.user).values('csoport_id')
+        )
+
+    csoportok = csoportok.order_by('ev', 'group__name')
+    osszegek = {}
+    for o in KozossegiSzolgalatiOra.objects.all():
+        osszegek[o.user_id] = osszegek.get(o.user_id, 0) + o.ora
+
+    csoportsorok = []
+    for csoport in csoportok:
+        diakok = csoport.group.user_set.exclude(groups__name__in=['tanar', 'adminisztrator']).order_by('last_name', 'first_name', 'username')
+        csoportsorok.append({
+            'csoport': csoport,
+            'diakok': [
+                {'user': d, 'osszeg': osszegek.get(d.id, 0), 'kockak': range(osszegek.get(d.id, 0))}
+                for d in diakok
+            ],
+        })
+    return render(request, 'kozossegi_szolgalat_attekintes.html', {'csoportsorok': csoportsorok})
+
+@login_required
+def kozossegi_szolgalat_user(request: HttpRequest, userid: int) -> HttpResponse:
+    if request.user.id != userid and not _kozossegi_szolgalat_felugyelo(request.user):
+        return SajatResponse(request, 'Ehhez az oldalhoz nincs jogosultságod.')
+    a_user = User.objects.filter(id=userid).first()
+    if a_user is None:
+        return SajatResponse(request, 'Ilyen felhasználó nincs.')
+    orak = KozossegiSzolgalatiOra.objects.filter(user=a_user).order_by('sorszam').prefetch_related(
+        Prefetch('biralatok', queryset=Biralat.objects.select_related('mo__hf').order_by('ido', 'id'))
+    )
+    context = {
+        'a_user': a_user,
+        'orak': orak,
+        'osszeg': sum(o.ora for o in orak),
+        'sajat': request.user.id == a_user.id,
+        'felugyelo': _kozossegi_szolgalat_felugyelo(request.user),
+    }
+    return render(request, 'kozossegi_szolgalat.html', context)
 
 @login_required
 @require_POST
-def kozossegi_szolgalat_atvaltas(request: HttpRequest) -> HttpResponse:
-    KozossegiSzolgalatiOra.biralatokbol_orak(request.user)
-    return redirect('kozossegi_szolgalat')
+def kozossegi_szolgalat_atvaltas(request: HttpRequest, userid: int = None) -> HttpResponse:
+    if userid is None:
+        userid = request.user.id
+    if userid != request.user.id and not _kozossegi_szolgalat_felugyelo(request.user):
+        return HttpResponseForbidden('Ehhez a művelethez nincs jogosultságod.')
+    a_user = get_object_or_404(User, id=userid)
+    KozossegiSzolgalatiOra.biralatokbol_orak(a_user)
+    return redirect('kozossegi_szolgalat_user', userid=a_user.id)
 
 @login_required
 def hazik(request: HttpRequest, hfmo: str, szuro: str) -> HttpResponse:

@@ -1,4 +1,7 @@
 from django.contrib import admin
+from django import forms
+from django.contrib.admin.widgets import FilteredSelectMultiple
+from django.core.exceptions import PermissionDenied
 from .models import Git,Tanit, Mentoral, Temakor, Feladat, Kituzes, Hf, Mo, Biralat, Egyes, Haladek_kerelem, HaziCsoport, Kampany
 
 from datetime import timedelta
@@ -229,7 +232,44 @@ class BiralatAdmin(admin.ModelAdmin):
     list_per_page = 500
 
 admin.site.register(Biralat, BiralatAdmin)
-admin.site.register(HaziCsoport)
+class TanuloValaszto(forms.ModelMultipleChoiceField):
+    def label_from_instance(self, profil):
+        return f'{profil.user.last_name} {profil.user.first_name} ({profil.user.username})'
+
+
+class HaziCsoportAdminForm(forms.ModelForm):
+    tanulok = TanuloValaszto(
+        queryset=Git.objects.select_related('user').order_by('user__last_name', 'user__first_name', 'user__username'),
+        required=False,
+        label='Tanulók',
+        help_text='Másik házicsoporthoz rendelt profil kiválasztása áthelyezi azt ebbe a csoportba.',
+        widget=FilteredSelectMultiple('tanulók', False),
+    )
+
+    class Meta:
+        model = HaziCsoport
+        fields = '__all__'
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.instance.pk:
+            self.initial['tanulok'] = self.instance.tanulok.all()
+
+
+class HaziCsoportAdmin(admin.ModelAdmin):
+    form = HaziCsoportAdminForm
+
+    def save_related(self, request, form, formsets, change):
+        if 'tanulok' in form.changed_data and not request.user.has_perm('APP.change_git'):
+            raise PermissionDenied
+        super().save_related(request, form, formsets, change)
+        if 'tanulok' in form.changed_data:
+            tanulok = form.cleaned_data['tanulok']
+            form.instance.tanulok.exclude(pk__in=tanulok).update(hazicsoport=None)
+            tanulok.update(hazicsoport=form.instance)
+
+
+admin.site.register(HaziCsoport, HaziCsoportAdmin)
 
 
 class KampanyAdmin(admin.ModelAdmin):

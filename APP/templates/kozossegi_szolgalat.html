@@ -10,15 +10,20 @@
   <link rel="stylesheet" href="{% static 'app_naplo/css/general.css' %}">
   <link rel="stylesheet" href="{% static 'css/general.css' %}">
   <link rel="stylesheet" href="{% static 'css/footer.css' %}">
+  <link rel="stylesheet" href="{% static 'kozossegi_szolgalat/kozossegi_szolgalat.css' %}">
 </head>
 
 <body>
-  <header><h1>Közösségi szolgálat</h1></header>
+  <header>
+    <h1>Közösségi szolgálat – {{ a_user.last_name }} {{ a_user.first_name }}</h1>
+    {% if felugyelo %}<a href="{% url 'kozossegi_szolgalat' %}">← Áttekintés</a>{% endif %}
+  </header>
   <main>
-    <form method="post" action="{% url 'kozossegi_szolgalat_atvaltas' %}">
+    <form method="post" action="{% url 'kozossegi_szolgalat_user_atvaltas' userid=a_user.id %}">
       {% csrf_token %}
-      <button type="submit">Bírálatok közösségi szolgálati órára váltása</button>
+      <button type="submit">{% if not sajat %}{{ a_user.last_name }} {{ a_user.first_name }} bírálatainak{% else %}Bírálatok{% endif %} közösségi szolgálati órára váltása</button>
     </form>
+    <p>Összesen: <strong>{{ osszeg }}</strong> óra</p>
     <table>
       <thead>
         <tr>
@@ -26,6 +31,7 @@
           <th>Dátum</th>
           <th>Órától óráig</th>
           <th>Tevékenység</th>
+          <th>Bírálatok</th>
         </tr>
       </thead>
       <tbody>
@@ -35,9 +41,26 @@
           <td>{{ o.datum|date:"Y. F j." }}</td>
           <td>{{ o.oratol|date:"H:i" }} – {{ o.oraig|date:"H:i" }}</td>
           <td>{{ o.tevekenyseg }}</td>
+          <td>
+            <div class="ksz-biralatok">
+              {% for biralat in o.biralatok.all %}
+                {% with url=biralat.mo.hf.url %}
+                {% if url|slice:":8" == "https://" or url|slice:":7" == "http://" %}
+                <a href="{{ url }}"
+                   class="ksz-biralat {% if biralat.itelet == 'Elfogadva' %}ksz-biralat-elfogadva{% elif biralat.itelet == 'Hibás' or biralat.itelet == 'Hiányos' or biralat.itelet == 'Értékelhetetlen' %}ksz-biralat-negativ{% endif %}"
+                   title="{{ biralat.itelet }} – a bírálat {{ biralat.kozossegi_szolgalati_percek }} percet ér"
+                   aria-label="{{ biralat.itelet }} – a bírálat {{ biralat.kozossegi_szolgalati_percek }} percet ér, repó megnyitása">{{ biralat.kozossegi_szolgalati_percek }}</a>
+                {% else %}
+                <span class="ksz-biralat {% if biralat.itelet == 'Elfogadva' %}ksz-biralat-elfogadva{% elif biralat.itelet == 'Hibás' or biralat.itelet == 'Hiányos' or biralat.itelet == 'Értékelhetetlen' %}ksz-biralat-negativ{% endif %}"
+                      title="{{ biralat.itelet }} – a bírálat {{ biralat.kozossegi_szolgalati_percek }} percet ér; nincs érvényes repólink">{{ biralat.kozossegi_szolgalati_percek }}</span>
+                {% endif %}
+                {% endwith %}
+              {% empty %}–{% endfor %}
+            </div>
+          </td>
         </tr>
         {% empty %}
-        <tr><td colspan="4">Még nincs rögzített közösségi szolgálati óra.</td></tr>
+        <tr><td colspan="5">Még nincs rögzített közösségi szolgálati óra.</td></tr>
         {% endfor %}
       </tbody>
     </table>
