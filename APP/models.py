@@ -270,6 +270,7 @@ class Git(models.Model):
 class Tanit(models.Model):
     tanar = models.ForeignKey(User, on_delete=models.CASCADE)
     csoport = models.ForeignKey(Group, on_delete=models.CASCADE)
+    hazicsoport = models.ForeignKey(HaziCsoport, on_delete=models.CASCADE, null=True, blank=True)
     
     def backup_mezonevek():
         return ['tanar_id', 'csoport_id']
@@ -374,6 +375,7 @@ class Feladat(models.Model):
 class Kituzes(models.Model):
     tanar = models.ForeignKey(User, on_delete=models.CASCADE)
     group = models.ForeignKey(Group, on_delete=models.CASCADE, blank=True)
+    hazicsoport = models.ForeignKey(HaziCsoport, on_delete=models.CASCADE, null=True, blank=True)
     feladat = models.ForeignKey(Feladat, on_delete=models.CASCADE)
     ido = models.DateTimeField(auto_now_add = True)
     hatarido = models.DateTimeField(null=True, blank=True)

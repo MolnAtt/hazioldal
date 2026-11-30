@@ -23,6 +23,25 @@ import math
 #     def __str__(self):
 #         return f'{self.tanar} --- {self.csoport}'
 
+class NaploCsoport(models.Model):
+    group = models.OneToOneField(Group, on_delete=models.CASCADE)
+    ev = models.IntegerField()
+    szekcio = models.CharField(max_length=8)
+    tagozat = models.CharField(max_length=8)
+    egyeb = models.CharField(max_length=64)
+
+    class Meta:
+        verbose_name = "Naplócsoport"
+        verbose_name_plural = "Naplócsoportok"
+
+    @property
+    def osztaly(self):
+        return f'{self.ev}.{self.szekcio}'
+
+    def __str__(self):
+        return f'{self.osztaly} {self.tagozat}'
+
+
 class Tema(models.Model):
     nev = models.CharField(max_length=255)
 
@@ -42,6 +61,7 @@ class Dolgozat(models.Model):
     nev = models.CharField(max_length=255)
     slug = models.SlugField()
     osztaly = models.ForeignKey(Group, on_delete=models.CASCADE)
+    naplocsoport = models.ForeignKey(NaploCsoport, on_delete=models.CASCADE, null=True, blank=True)
     tanar = models.ForeignKey(User, on_delete=models.CASCADE)
     tanulok = ArrayField(models.IntegerField(default=1))
     feladatok = ArrayField(models.CharField(max_length=255))
@@ -602,6 +622,7 @@ class Lezaras(models.Model):
 
     datum = models.DateTimeField(auto_now=True)
     csoport = models.ForeignKey(Group, on_delete=models.CASCADE)
+    naplocsoport = models.ForeignKey(NaploCsoport, on_delete=models.CASCADE, null=True, blank=True)
     tanulo = models.ForeignKey(User, on_delete=models.CASCADE)
     jegy = models.SmallIntegerField(default=0)
     szoveg = models.TextField(default="-")
