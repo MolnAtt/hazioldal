@@ -28,6 +28,7 @@ urlpatterns = [
     path('kozossegi_szolgalat/', kozossegi_szolgalat, name='kozossegi_szolgalat'),
     path('kozossegi_szolgalat/<int:userid>/', kozossegi_szolgalat_user, name='kozossegi_szolgalat_user'),
     path('kozossegi_szolgalat/atvaltas/', kozossegi_szolgalat_atvaltas, name='kozossegi_szolgalat_atvaltas'),
+    path('kozossegi_szolgalat/atvaltas/<int:userid>/', kozossegi_szolgalat_atvaltas, name='kozossegi_szolgalat_user_atvaltas'),
     path('fiok/', fiok),
     path('kampany/<int:kampanyid>/', kampany),
     path('adminisztracio/', adminisztracio),

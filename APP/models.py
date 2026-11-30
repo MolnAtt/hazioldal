@@ -878,7 +878,8 @@ class KozossegiSzolgalatiOra(models.Model):
         A még órához nem rendelt bírálatokat időrendben veszi; minden teljes 60 perc
         egy órát ér, a többlet átvihető a következő órára (egy bírálat így több órához
         is kapcsolódhat). Az órák a következő érvényes időponttól kezdve, napi limittel
-        (hétköznap 3, hétvégén 5) kerülnek be, az egymást követők egy bejegyzésbe olvadnak.
+        (hétköznap 3, hétvégén 5) kerülnek be, az egy futásban keletkező egymást
+        követő órák egy bejegyzésbe olvadnak.
         A bírálatokat az alapján választja ki, hogy még nincsenek órához rendelve.
         Az utolsó órából megmaradó 0-59 percet a Git-profil tárolja (atvitel_ksz_perc és
         atvitel_ksz_biralat), a már létrehozott órákat soha nem számolja újra.
@@ -893,6 +894,7 @@ class KozossegiSzolgalatiOra(models.Model):
 
         meglevok = list(KozossegiSzolgalatiOra.objects.filter(user=user).order_by('sorszam'))
         utolso = meglevok[-1] if meglevok else None
+        utolso_uj = False
         sorszam = utolso.sorszam if utolso else 0
         napi_orak = {}
         for o in meglevok:
@@ -909,14 +911,14 @@ class KozossegiSzolgalatiOra(models.Model):
             osszeg = git.atvitel_ksz_perc
 
         def ora_lerakasa(biralatok):
-            nonlocal utolso, sorszam, utolso_ora_kezdete
+            nonlocal utolso, utolso_uj, sorszam, utolso_ora_kezdete
             kov = KozossegiSzolgalatiOra.kov_ervenyes_idopontja
             jelolt = kov(utolso_ora_kezdete or helyi(biralatok[0].ido))
             while napi_orak.get(jelolt.date(), 0) >= KozossegiSzolgalatiOra.napi_limit(jelolt.date()):
                 jelolt = kov(jelolt.replace(hour=23))
 
             folytatas = (
-                utolso is not None
+                utolso_uj
                 and jelolt == helyi(utolso.datum) + timedelta(hours=utolso.ora)
                 and jelolt.date() == helyi(utolso.datum).date()
             )
@@ -929,6 +931,7 @@ class KozossegiSzolgalatiOra(models.Model):
                     user=user, sorszam=sorszam, datum=vissza(jelolt), ora=1,
                     tevekenyseg='Mentorálás: házi feladatok bírálata',
                 )
+                utolso_uj = True
             napi_orak[jelolt.date()] = napi_orak.get(jelolt.date(), 0) + 1
             utolso_ora_kezdete = jelolt
             for b in biralatok:

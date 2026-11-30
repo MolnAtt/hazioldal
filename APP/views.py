@@ -1,6 +1,6 @@
-from django.shortcuts import redirect, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib.auth.decorators import login_required
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
 from .models import *
 from django.contrib.auth.models import Group, User
 from django.contrib.auth.decorators import user_passes_test
@@ -97,9 +97,14 @@ def kozossegi_szolgalat_user(request: HttpRequest, userid: int) -> HttpResponse:
 
 @login_required
 @require_POST
-def kozossegi_szolgalat_atvaltas(request: HttpRequest) -> HttpResponse:
-    KozossegiSzolgalatiOra.biralatokbol_orak(request.user)
-    return redirect('kozossegi_szolgalat_user', userid=request.user.id)
+def kozossegi_szolgalat_atvaltas(request: HttpRequest, userid: int = None) -> HttpResponse:
+    if userid is None:
+        userid = request.user.id
+    if userid != request.user.id and not _kozossegi_szolgalat_felugyelo(request.user):
+        return HttpResponseForbidden('Ehhez a művelethez nincs jogosultságod.')
+    a_user = get_object_or_404(User, id=userid)
+    KozossegiSzolgalatiOra.biralatokbol_orak(a_user)
+    return redirect('kozossegi_szolgalat_user', userid=a_user.id)
 
 @login_required
 def hazik(request: HttpRequest, hfmo: str, szuro: str) -> HttpResponse:
