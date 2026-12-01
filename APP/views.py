@@ -1,5 +1,7 @@
 from django.shortcuts import get_object_or_404, redirect, render
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
 from .models import *
 from django.contrib.auth.models import Group, User
@@ -14,7 +16,9 @@ from github import Github, Auth
 import markdown
 import unicodedata
 from django.views.decorators.http import require_POST
+from django.views.decorators.http import require_http_methods
 from django.db.models import Prefetch
+from .forms import FeladatSlugForm
 
 MAGYAR_BETUK = (
     'a', 'b', 'c', 'cs', 'd', 'dz', 'dzs', 'e', 'f', 'g', 'gy', 'h',
@@ -486,6 +490,33 @@ def adminisztracio(request:HttpRequest) -> HttpResponse:
         'biralatok': Biralat.objects.filter(kozossegi_szolgalati_percek=-1).exclude(mentor__groups__name='tanar')[:1]
     }
     return render(request, 'adminisztracio.html', context)
+
+
+@login_required
+@user_passes_test(lambda user: tagja(user, ['adminisztrator']))
+@require_http_methods(['GET', 'POST'])
+def feladat_slugok(request: HttpRequest) -> HttpResponse:
+    feladatok = Feladat.objects.order_by('nev', 'pk')
+    formok = [
+        FeladatSlugForm(request.POST if request.method == 'POST' else None, instance=feladat, prefix=str(feladat.pk))
+        for feladat in feladatok
+    ]
+    if request.method == 'POST':
+        eredmenyek = [form.is_valid() for form in formok]
+        if all(eredmenyek):
+            with transaction.atomic():
+                for form in formok:
+                    if form.has_changed():
+                        feladat = form.save(commit=False)
+                        feladat.save(update_fields=['slug'])
+            messages.success(request, 'A feladatok slugjai elmentve.')
+            return redirect('feladat_slugok')
+
+    return render(request, 'feladat_slugok.html', {
+        'formok': formok,
+        'mentesi_hiba': request.method == 'POST',
+    })
+
 
 @user_passes_test(lambda user : tagja(user, ["tanar"]))
 def ellenorzes_csoportvalasztas_tanarnak(request:HttpRequest) -> HttpResponse:

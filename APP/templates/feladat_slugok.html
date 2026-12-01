@@ -1,0 +1,68 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+    {% include "inner_head.html" %}
+    <title>Feladatok slugjai</title>
+    <link rel="stylesheet" href="{% static 'css/general.css' %}">
+    <link rel="stylesheet" href="{% static 'css/header.css' %}">
+    <link rel="stylesheet" href="{% static 'css/main.css' %}">
+    <link rel="stylesheet" href="{% static 'css/form.css' %}">
+    <link rel="stylesheet" href="{% static 'css/footer.css' %}">
+    <link rel="stylesheet" href="{% static 'css/mobile2.css' %}">
+    <link rel="stylesheet" href="{% static 'css/colors.css' %}">
+    <script src="{% static 'js/general.js' %}" defer></script>
+    <style>
+        .feladatok-tablazat { overflow-x: auto; }
+        .feladatok-tablazat table { width: 100%; border-collapse: collapse; }
+        .feladatok-tablazat th, .feladatok-tablazat td { padding: .5rem; border-bottom: 1px solid #ccc; text-align: left; }
+        .feladatok-tablazat input { max-width: 100%; }
+        .errorlist { color: #b00020; }
+        .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    </style>
+</head>
+<body>
+    {% include "header.html" %}
+    <main>
+        <h1>Feladatok slugjai</h1>
+        <a href="/hazioldal/adminisztracio/">Vissza az adminisztrációhoz</a>
+        {% for message in messages %}<p role="status">{{ message }}</p>{% endfor %}
+        {% if mentesi_hiba %}<p role="alert">A mentés nem sikerült. Javítsd a jelzett slugokat, majd próbáld újra.</p>{% endif %}
+        <p>A slug legfeljebb 50 karakter lehet, és ékezet nélküli betűket, számokat, kötőjelet vagy aláhúzást tartalmazhat.</p>
+        <form method="post">
+            {% csrf_token %}
+            <button type="submit" class="linkgomb">Mentés</button>
+            <div class="feladatok-tablazat">
+                <table>
+                    <thead><tr><th>Feladat neve</th><th>Feladat linkje</th><th>Slug</th></tr></thead>
+                    <tbody>
+                        {% for form in formok %}
+                        <tr>
+                            <td>{{ form.instance.nev }}</td>
+                            <td>
+                                {% with url=form.instance.url %}
+                                {% if url|slice:":8" == "https://" or url|slice:":7" == "http://" %}
+                                <a href="{{ url }}" target="_blank" rel="noopener noreferrer">{{ url }}</a>
+                                {% else %}{{ url }}{% endif %}
+                                {% endwith %}
+                            </td>
+                            <td>
+                                <label for="{{ form.slug.id_for_label }}" class="sr-only">Slug: {{ form.instance.nev }}</label>
+                                {{ form.slug }}
+                                {{ form.slug.errors }}
+                                {{ form.non_field_errors }}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="3">Nincs feladat.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            <button type="submit" class="linkgomb">Mentés</button>
+        </form>
+    </main>
+    {% include "footer.html" %}
+    {% include "mobile_nav.html" %}
+</body>
+</html>

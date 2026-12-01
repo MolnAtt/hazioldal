@@ -32,6 +32,7 @@ urlpatterns = [
     path('fiok/', fiok),
     path('kampany/<int:kampanyid>/', kampany),
     path('adminisztracio/', adminisztracio),
+    path('adminisztracio/feladat-slugok/', feladat_slugok, name='feladat_slugok'),
 ]
 
 
