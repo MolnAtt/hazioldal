@@ -878,6 +878,7 @@ class KozossegiSzolgalatiOra(models.Model):
         return 5 if KozossegiSzolgalatiOra.hetvegi_nap_e(nap) else 3
 
     @staticmethod
+    @transaction.atomic
     def biralatokbol_orak(user) -> int:
         """A felhasználó bírálatainak perceiből közösségi szolgálati órákat képez.
         A még órához nem rendelt bírálatokat időrendben veszi; minden teljes 60 perc
@@ -890,6 +891,12 @@ class KozossegiSzolgalatiOra(models.Model):
         atvitel_ksz_biralat), a már létrehozott órákat soha nem számolja újra.
         Visszaadja a beváltott órák számát."""
         from django.conf import settings
+
+        user = User.objects.select_for_update().get(pk=user.pk)
+        if not Git.objects.filter(user=user).exists() and not Biralat.objects.filter(
+            mentor=user, kozossegi_orak__isnull=True, kozossegi_szolgalati_percek__gt=0
+        ).exists():
+            return 0
 
         def helyi(dt):
             return (tz.localtime(dt) if tz.is_aware(dt) else dt).replace(tzinfo=None)

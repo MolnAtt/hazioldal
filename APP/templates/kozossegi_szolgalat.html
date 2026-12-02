@@ -19,10 +19,6 @@
     {% if felugyelo %}<a href="{% url 'kozossegi_szolgalat' %}">← Áttekintés</a>{% endif %}
   </header>
   <main>
-    <form method="post" action="{% url 'kozossegi_szolgalat_user_atvaltas' userid=a_user.id %}">
-      {% csrf_token %}
-      <button type="submit">{% if not sajat %}{{ a_user.last_name }} {{ a_user.first_name }} bírálatainak{% else %}Bírálatok{% endif %} közösségi szolgálati órára váltása</button>
-    </form>
     <p>Összesen: <strong>{{ osszeg }}</strong> óra</p>
     <table>
       <thead>

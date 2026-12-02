@@ -125,6 +125,7 @@ def kozossegi_szolgalat_user(request: HttpRequest, userid: int) -> HttpResponse:
     a_user = User.objects.filter(id=userid).first()
     if a_user is None:
         return SajatResponse(request, 'Ilyen felhasználó nincs.')
+    KozossegiSzolgalatiOra.biralatokbol_orak(a_user)
     orak = KozossegiSzolgalatiOra.objects.filter(user=a_user).order_by('sorszam').prefetch_related(
         Prefetch('biralatok', queryset=Biralat.objects.select_related('mo__hf').order_by('ido', 'id'))
     )
@@ -132,7 +133,6 @@ def kozossegi_szolgalat_user(request: HttpRequest, userid: int) -> HttpResponse:
         'a_user': a_user,
         'orak': orak,
         'osszeg': sum(o.ora for o in orak),
-        'sajat': request.user.id == a_user.id,
         'felugyelo': _kozossegi_szolgalat_felugyelo(request.user),
     }
     return render(request, 'kozossegi_szolgalat.html', context)
