@@ -44,17 +44,10 @@
           <td>
             <div class="ksz-biralatok">
               {% for biralat in o.biralatok.all %}
-                {% with url=biralat.mo.hf.url %}
-                {% if url|slice:":8" == "https://" or url|slice:":7" == "http://" %}
-                <a href="{{ url }}"
+                <a href="/hazioldal/hf/{{ biralat.mo.hf.id }}/"
                    class="ksz-biralat {% if biralat.itelet == 'Elfogadva' %}ksz-biralat-elfogadva{% elif biralat.itelet == 'Hibás' or biralat.itelet == 'Hiányos' or biralat.itelet == 'Értékelhetetlen' %}ksz-biralat-negativ{% endif %}"
                    title="{{ biralat.itelet }} – a bírálat {{ biralat.kozossegi_szolgalati_percek }} percet ér"
-                   aria-label="{{ biralat.itelet }} – a bírálat {{ biralat.kozossegi_szolgalati_percek }} percet ér, repó megnyitása">{{ biralat.kozossegi_szolgalati_percek }}</a>
-                {% else %}
-                <span class="ksz-biralat {% if biralat.itelet == 'Elfogadva' %}ksz-biralat-elfogadva{% elif biralat.itelet == 'Hibás' or biralat.itelet == 'Hiányos' or biralat.itelet == 'Értékelhetetlen' %}ksz-biralat-negativ{% endif %}"
-                      title="{{ biralat.itelet }} – a bírálat {{ biralat.kozossegi_szolgalati_percek }} percet ér; nincs érvényes repólink">{{ biralat.kozossegi_szolgalati_percek }}</span>
-                {% endif %}
-                {% endwith %}
+                   aria-label="{{ biralat.itelet }} – a bírálat {{ biralat.kozossegi_szolgalati_percek }} percet ér, házi megnyitása">{{ biralat.kozossegi_szolgalati_percek }}</a>
               {% empty %}–{% endfor %}
             </div>
           </td>
