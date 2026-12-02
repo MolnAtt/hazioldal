@@ -136,8 +136,8 @@ class HaziCsoport(models.Model):
 
 class Git(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
-    hazicsoport = models.ForeignKey(HaziCsoport, on_delete=models.SET_NULL, null=True, blank=True, related_name='tanulok')
-    naplocsoport = models.ForeignKey('app_naplo.NaploCsoport', on_delete=models.SET_NULL, null=True, blank=True, related_name='tanulok')
+    hazicsoport = models.ManyToManyField(HaziCsoport, blank=True, related_name='tanulok')
+    naplocsoport = models.ManyToManyField('app_naplo.NaploCsoport', blank=True, related_name='tanulok')
     username = models.CharField(max_length=255)
     email = models.CharField(max_length=255)
     platform = models.CharField(max_length=255)

@@ -72,7 +72,7 @@ class NaploCsoportAdminForm(forms.ModelForm):
         queryset=Git.objects.select_related('user').order_by('user__last_name', 'user__first_name', 'user__username'),
         required=False,
         label='Tanulók',
-        help_text='Másik naplócsoporthoz rendelt profil kiválasztása áthelyezi azt ebbe a csoportba.',
+        help_text='A tanulók több naplócsoporthoz is tartozhatnak.',
         widget=FilteredSelectMultiple('tanulók', False),
     )
 
@@ -98,6 +98,4 @@ class NaploCsoportAdmin(admin.ModelAdmin):
             raise PermissionDenied
         super().save_related(request, form, formsets, change)
         if 'tanulok' in form.changed_data:
-            tanulok = form.cleaned_data['tanulok']
-            form.instance.tanulok.exclude(pk__in=tanulok).update(naplocsoport=None)
-            tanulok.update(naplocsoport=form.instance)
+            form.instance.tanulok.set(form.cleaned_data['tanulok'])
