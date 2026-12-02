@@ -67,6 +67,7 @@ VAN_NEGATIV_BIRALAT = "VAN_NEGATIV_BIRALAT"
 MINDEN_BIRALAT_POZITIV = "MINDEN_BIRALAT_POZITIV"
 # a mentoráltnak már van repoja, van utolsó megoldása és ennek minden bírálata pozitív.
 APP_URL_LABEL = 'hazioldal'
+KSZ_FELELOS_CSOPORT = 'kozossegi_szolgalatos'
 
 @login_required
 def index(request: HttpRequest) -> HttpResponse:
@@ -87,7 +88,7 @@ def kezdolap(request: HttpRequest) -> HttpResponse:
     return render(request, 'kezdolap.html', {'kartyak': [k for k in KEZDOLAP_KARTYAK if k['aktiv']]})
 
 def _kozossegi_szolgalat_felugyelo(user: User) -> bool:
-    return tagja(user, ['tanar', 'adminisztrator'])
+    return tagja(user, ['tanar', 'adminisztrator', KSZ_FELELOS_CSOPORT])
 
 @login_required
 def kozossegi_szolgalat(request: HttpRequest) -> HttpResponse:
@@ -95,7 +96,7 @@ def kozossegi_szolgalat(request: HttpRequest) -> HttpResponse:
         return redirect('kozossegi_szolgalat_user', userid=request.user.id)
 
     csoportok = HaziCsoport.objects.select_related('group')
-    if not tagja(request.user, ['adminisztrator']):
+    if not tagja(request.user, ['adminisztrator', KSZ_FELELOS_CSOPORT]):
         csoportok = csoportok.filter(
             group_id__in=Tanit.objects.filter(tanar=request.user).values('csoport_id')
         )
@@ -107,7 +108,7 @@ def kozossegi_szolgalat(request: HttpRequest) -> HttpResponse:
 
     csoportsorok = []
     for csoport in csoportok:
-        diakok = csoport.group.user_set.exclude(groups__name__in=['tanar', 'adminisztrator']).order_by('last_name', 'first_name', 'username')
+        diakok = csoport.group.user_set.exclude(groups__name__in=['tanar', 'adminisztrator', KSZ_FELELOS_CSOPORT]).order_by('last_name', 'first_name', 'username')
         csoportsorok.append({
             'csoport': csoport,
             'diakok': [
@@ -180,19 +181,19 @@ def hf(request:HttpRequest, hfid:int) -> HttpResponse:
     a_hf = Hf.objects.filter(id=hfid).first()
     if a_hf == None:
         return SajatResponse(request, "Nincs ilyen házi", status=404)
-    if not (request.user == a_hf.user or Mentoral.ja(request.user, a_hf.user) or tagja(request.user, ["adminisztrator"])):
+    if not (request.user == a_hf.user or Mentoral.ja(request.user, a_hf.user) or tagja(request.user, ["adminisztrator", KSZ_FELELOS_CSOPORT])):
         return SajatResponse(request, f"Kedves {request.user}, nincs jogosultságod megnézni ezt a házit, mert nem vagy sem admin, sem mentor, sem {a_hf.user}", status=403)
 
     context = {
         'hf': a_hf,
-        'szam' : request.user.git.mibol_mennyi(),
+        'szam' : request.user.git.mibol_mennyi() if hasattr(request.user, 'git') else {},
         'mentor_vagyok': Mentoral.ja(request.user, a_hf.user),
         'tanarvagyok': tagja(request.user, ['tanar']),
         'mentoralt_vagyok': request.user == a_hf.user,
         'uj_megoldast_adhatok_be': a_hf.allapot in [NINCS_MO, NINCS_BIRALAT, VAN_NEGATIV_BIRALAT],
         'uj_biralatot_rogzithetek': a_hf.allapot not in [NINCS_REPO, NINCS_MO] and not a_hf.et_mar_mentoralta(request.user),
         'megoldasok_es_biralatok': a_hf.megoldasai_es_biralatai(a_hf.url),
-        'github_key' : Git.objects.filter(user=request.user).first().github_token,
+        'github_key' : getattr(Git.objects.filter(user=request.user).first(), 'github_token', ''),
         'APP_URL_LABEL' : APP_URL_LABEL,
     }
     return render(request, 'hf.html', context)
@@ -202,7 +203,7 @@ def ujhf(request:HttpRequest, hfid:int) -> HttpResponse:
     a_hf = Hf.objects.filter(id=hfid).first()
     if a_hf == None:
         return SajatResponse(request, "Nincs ilyen házi", status=404)
-    if not (request.user == a_hf.user or Mentoral.ja(request.user, a_hf.user) or tagja(request.user, ["adminisztrator"])):
+    if not (request.user == a_hf.user or Mentoral.ja(request.user, a_hf.user) or tagja(request.user, ["adminisztrator", KSZ_FELELOS_CSOPORT])):
         return SajatResponse(request, f"Kedves {request.user}, nincs jogosultságod megnézni ezt a házit, mert nem vagy sem admin, sem mentor, sem {a_hf.user}", status=403)
 
     megoldasok_es_biralatok = a_hf.megoldasai_es_biralatai(a_hf.url)
@@ -227,7 +228,7 @@ def ujhf(request:HttpRequest, hfid:int) -> HttpResponse:
         # Chat
         'messages': megoldasok_es_biralatok,
         # GitHub Commit History Beta
-        'github_key' : Git.objects.filter(user=request.user).first().github_token,
+        'github_key' : getattr(Git.objects.filter(user=request.user).first(), 'github_token', ''),
         # Assist
         'APP_URL_LABEL' : APP_URL_LABEL,
         'hataridoben_van': utolso_hataridoben,
