@@ -7,6 +7,7 @@ from django.contrib.auth.models import User, Group
 from datetime import datetime, timezone, timedelta
 from django.utils import timezone as tz
 from django.utils import dateformat
+from django.utils.text import slugify
 from APP.seged import ez_a_tanev, evnyito, kov_evnyito, evfolyam_szamitas
 from github import Github, Auth
 import os
@@ -138,6 +139,7 @@ class Git(models.Model):
     user = models.OneToOneField(User, on_delete=models.CASCADE)
     hazicsoport = models.ManyToManyField(HaziCsoport, blank=True, related_name='tanulok')
     naplocsoport = models.ManyToManyField('app_naplo.NaploCsoport', blank=True, related_name='tanulok')
+    slug = models.SlugField(max_length=301, blank=True)
     username = models.CharField(max_length=255)
     email = models.CharField(max_length=255)
     platform = models.CharField(max_length=255)
@@ -161,10 +163,10 @@ class Git(models.Model):
     count_of_mentoraltnal_minden_biralat_pozitiv = models.IntegerField(default=0)
     
     def backup_mezonevek():
-        return ['user_id', 'username', 'email', 'platform', 'github_token', 'commithistory', 'count_of_nincs_repo', 'count_of_nincs_mo', 'count_of_nincs_biralat', 'count_of_van_negativ_biralat', 'count_of_minden_biralat_pozitiv', 'count_of_mentoraltnal_nincs_repo', 'count_of_mentoraltnal_nincs_mo', 'count_of_mentoraltnal_nincs_biralat', 'count_of_mentoraltnal_van_negativ_biralat', 'count_of_mentoraltnal_minden_biralat_pozitiv']
+        return ['user_id', 'username', 'email', 'platform', 'github_token', 'commithistory', 'count_of_nincs_repo', 'count_of_nincs_mo', 'count_of_nincs_biralat', 'count_of_van_negativ_biralat', 'count_of_minden_biralat_pozitiv', 'count_of_mentoraltnal_nincs_repo', 'count_of_mentoraltnal_nincs_mo', 'count_of_mentoraltnal_nincs_biralat', 'count_of_mentoraltnal_van_negativ_biralat', 'count_of_mentoraltnal_minden_biralat_pozitiv', 'slug']
     
     def backup_elem(r) -> list:
-        return [r.user.id, r.username, r.email, r.platform, r.github_token, r.commithistory, r.count_of_nincs_repo, r.count_of_nincs_mo, r.count_of_nincs_biralat, r.count_of_van_negativ_biralat, r.count_of_minden_biralat_pozitiv, r.count_of_mentoraltnal_nincs_repo, r.count_of_mentoraltnal_nincs_mo, r.count_of_mentoraltnal_nincs_biralat, r.count_of_mentoraltnal_van_negativ_biralat, r.count_of_mentoraltnal_minden_biralat_pozitiv]
+        return [r.user.id, r.username, r.email, r.platform, r.github_token, r.commithistory, r.count_of_nincs_repo, r.count_of_nincs_mo, r.count_of_nincs_biralat, r.count_of_van_negativ_biralat, r.count_of_minden_biralat_pozitiv, r.count_of_mentoraltnal_nincs_repo, r.count_of_mentoraltnal_nincs_mo, r.count_of_mentoraltnal_nincs_biralat, r.count_of_mentoraltnal_van_negativ_biralat, r.count_of_mentoraltnal_minden_biralat_pozitiv, r.slug]
 
     def backup():
         backup(Git, 'Git')
@@ -172,6 +174,11 @@ class Git(models.Model):
     class Meta:
         verbose_name = 'Git-profil'
         verbose_name_plural = 'Git-profilok'
+
+    def save(self, *args, **kwargs):
+        if self._state.adding and not self.slug:
+            self.slug = slugify(f'{self.user.last_name} {self.user.first_name}')[:301].rstrip('-_')
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f'[{self.count_of_nincs_repo} {self.count_of_nincs_mo} {self.count_of_nincs_biralat} {self.count_of_van_negativ_biralat} {self.count_of_minden_biralat_pozitiv} | {self.count_of_mentoraltnal_nincs_repo} {self.count_of_mentoraltnal_nincs_mo} {self.count_of_mentoraltnal_nincs_biralat} {self.count_of_mentoraltnal_van_negativ_biralat} {self.count_of_mentoraltnal_minden_biralat_pozitiv}] {self.user.last_name} {self.user.first_name} ({self.username})'

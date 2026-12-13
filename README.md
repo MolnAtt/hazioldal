@@ -14,6 +14,20 @@ A beküldött szövegek Markdownként jelennek meg. A rendszer a létrehozott HT
 engedélyezési listával tisztítja; az eseménykezelők, egyéni stílusok, nem
 biztonságos URL-ek és a nem engedélyezett HTML-elemek nem maradnak meg.
 
+## Szervezeti kitűzés
+
+A `local_settings.py` állományban a `GITHUB_ORGANISATION` a szervezet GitHub-neve,
+a `GITHUB_TOKEN` pedig egy, a szervezet által engedélyezett fine-grained token.
+A tokennek a létrehozandó és a meglévő repókhoz is hozzá kell férnie, repository
+`Administration: read and write` jogosultsággal. A szervezet beállításainak is
+engedniük kell a repók létrehozását és a közreműködők hozzáadását.
+
+A kitűzés privát repókat használ, a diákoknak írási, a mentoroknak olvasási jogot
+ad. A GitHub-meghívókat a címzetteknek el kell fogadniuk. Az eredmény jelzi a
+függő meghívásokat, a hibákat és a mentorok esetleges magasabb tényleges jogait.
+Ismétléskor a már létező privát repót használja; a hiányos művelet újrapróbálható.
+Feldolgozás közben az oldalt nyitva kell tartani.
+
 ## Contributing - Hogyan tudok közreműködni?
 [Kattints ide](CONTRIBUTING.md) a közreműködéssel kapcsolatos útmutatáshoz
 

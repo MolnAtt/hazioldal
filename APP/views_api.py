@@ -3,11 +3,21 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from datetime import datetime
+import logging
+import re
+import local_settings
+import requests
+from django.conf import settings
+from django.utils import timezone
+from django.utils.dateparse import parse_date
+from django.utils.text import slugify
+from github import Auth, Github, GithubException
 from APP.seged import dictzip, get_or_error, tagja
 
 from .models import Git, Kituzes, Temakor, Feladat, Hf, Mo, Biralat, Mentoral, Egyes, Haladek_kerelem
 from django.contrib.auth.models import User, Group
 
+logger = logging.getLogger(__name__)
 
 
 ####################################
@@ -445,6 +455,149 @@ def create_kituzes(request):
         
     uzenet += f" és a feladatok mindenki számára létre lettek hozva ({db} db)"
     return Response(uzenet)
+
+
+@api_view(['POST'])
+def create_szervezeti_kituzes(request):
+    if not request.user.is_authenticated or not tagja(request.user, ['tanar']):
+        return Response({'uzenet': 'Nincs jogosultságod a kitűzéshez.'}, status=status.HTTP_403_FORBIDDEN)
+
+    try:
+        csoport_id = int(request.data.get('csoportid', ''))
+        feladat_id = int(request.data.get('feladatid', ''))
+        hatarido = parse_date(request.data.get('hatarido', ''))
+    except (TypeError, ValueError):
+        hatarido = None
+    if not hatarido:
+        return Response({'uzenet': 'Válassz érvényes csoportot, feladatot és határidőt.'}, status=400)
+    csoport = Group.objects.filter(pk=csoport_id).first()
+    feladat = Feladat.objects.filter(pk=feladat_id).first()
+    if not csoport or not feladat:
+        return Response({'uzenet': 'A csoport vagy a feladat nem található.'}, status=400)
+
+    token = getattr(local_settings, 'GITHUB_TOKEN', None)
+    szervezet_neve = getattr(local_settings, 'GITHUB_ORGANISATION', None)
+    if not token or not szervezet_neve:
+        return Response({'uzenet': 'A GitHub szervezeti beállítások hiányoznak.'}, status=503)
+
+    csoport_slug = slugify(csoport.name.replace('.', '_')).replace('-', '_')
+    if not csoport_slug or not feladat.slug:
+        return Response({'uzenet': 'A csoportnak és a feladatnak érvényes névre, illetve slugra van szüksége.'}, status=400)
+
+    diakok = list(User.objects.filter(groups=csoport).select_related('git').order_by('pk'))
+    if not diakok:
+        return Response({'uzenet': 'A csoportnak nincsenek tagjai.'}, status=400)
+
+    tervek = []
+    reponevek = set()
+    github_fiokok = set()
+    hibak = []
+    for diak in diakok:
+        profil = getattr(diak, 'git', None)
+        mentorok = list(User.objects.filter(mentor__mentoree=diak).select_related('git').distinct())
+        szemelyek = [diak, *mentorok]
+        jogosultak = {}
+        for szemely in szemelyek:
+            git = getattr(szemely, 'git', None)
+            nev = git.username.strip() if git and git.username else ''
+            if not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?', nev) or '--' in nev:
+                hibak.append(f'{szemely.get_full_name() or szemely.username}: hiányzó vagy hibás GitHub-felhasználónév.')
+                continue
+            kulcs = nev.lower()
+            if kulcs not in jogosultak:
+                jogosultak[kulcs] = (nev, 'push' if szemely == diak else 'pull')
+        repo_nev = f'{csoport_slug}-{feladat.slug}-{profil.slug}' if profil and profil.slug else ''
+        if not repo_nev or len(repo_nev) > 100 or not re.fullmatch(r'[A-Za-z0-9_.-]+', repo_nev):
+            hibak.append(f'{diak.get_full_name() or diak.username}: hiányzó slug vagy érvénytelen repónév.')
+        elif repo_nev.lower() in reponevek:
+            hibak.append(f'{repo_nev}: több diákhoz ugyanaz a repónév tartozna.')
+        else:
+            reponevek.add(repo_nev.lower())
+        if profil and profil.username:
+            fiok = profil.username.strip().lower()
+            if fiok in github_fiokok:
+                hibak.append(f'{profil.username}: több diákhoz ugyanaz a GitHub-fiók tartozik.')
+            github_fiokok.add(fiok)
+        tervek.append((diak, repo_nev, jogosultak))
+    if hibak:
+        return Response({'uzenet': 'A kitűzés nem indult el:\n' + '\n'.join(hibak)}, status=400)
+
+    if request.data.get('elokeszites') is True:
+        return Response({'diakok': [{'id': diak.pk, 'nev': diak.get_full_name() or diak.username} for diak, _, _ in tervek]})
+    try:
+        diak_id = int(request.data.get('diakid', ''))
+    except (TypeError, ValueError):
+        return Response({'uzenet': 'Érvénytelen tanuló.'}, status=400)
+    tervek = [terv for terv in tervek if terv[0].pk == diak_id]
+    if not tervek:
+        return Response({'uzenet': 'A tanuló nem tagja a kiválasztott csoportnak.'}, status=400)
+
+    try:
+        github = Github(auth=Auth.Token(token))
+        szervezet = github.get_organization(szervezet_neve)
+    except (GithubException, requests.RequestException):
+        logger.exception('A GitHub-szervezet nem érhető el')
+        return Response({'uzenet': 'A GitHub-szervezet nem érhető el; ellenőrizd a jogosultságokat és a beállításokat.'}, status=502)
+
+    hatarido = datetime.combine(hatarido, datetime.min.time())
+    if settings.USE_TZ:
+        hatarido = timezone.make_aware(hatarido)
+    kituzes, _ = Kituzes.objects.get_or_create(tanar=request.user, group=csoport, hatarido=hatarido, feladat=feladat)
+    eredmenyek = []
+    for diak, repo_nev, jogosultak in tervek:
+        nev = diak.get_full_name() or diak.username
+        try:
+            try:
+                repo = szervezet.get_repo(repo_nev)
+            except GithubException as hiba:
+                if hiba.status != 404:
+                    raise
+                repo = szervezet.create_repo(repo_nev, private=True)
+            if not repo.private:
+                eredmenyek.append(f'{nev}: a {repo_nev} repó nem privát, ezért kimaradt.')
+                continue
+            if Hf.objects.filter(url__iexact=repo.html_url).exclude(user=diak).exists():
+                eredmenyek.append(f'{nev}: a {repo_nev} repó már másik diákhoz tartozik, ezért kimaradt.')
+                continue
+            hf, _ = Hf.objects.get_or_create(kituzes=kituzes, user=diak, hatarido=hatarido)
+            hf.url = repo.html_url
+            hf.update_allapot()
+            fuggo = []
+            hibas = []
+            tobb_jog = []
+            for felhasznalonev, jog in jogosultak.values():
+                try:
+                    meghivo = repo.add_to_collaborators(felhasznalonev, permission=jog)
+                    if meghivo is not None:
+                        fuggo.append(felhasznalonev)
+                    else:
+                        tenyleges_jog = repo.get_collaborator_permission(felhasznalonev)
+                        if tenyleges_jog == 'none':
+                            fuggo.append(felhasznalonev)
+                        elif jog == 'pull' and (
+                            tenyleges_jog != 'read' or repo.get_collaborator_role_name(felhasznalonev) != 'read'
+                        ):
+                            tobb_jog.append(felhasznalonev)
+                except (GithubException, requests.RequestException):
+                    logger.exception('GitHub-hozzáférés kiosztása sikertelen: %s / %s', repo_nev, felhasznalonev)
+                    hibas.append(felhasznalonev)
+            reszletek = []
+            if fuggo:
+                reszletek.append('meghívó elfogadására vár: ' + ', '.join(fuggo))
+            if hibas:
+                reszletek.append('hozzáférés kiosztása sikertelen: ' + ', '.join(hibas))
+            if tobb_jog:
+                reszletek.append('az olvasásinál magasabb tényleges jogosultság: ' + ', '.join(tobb_jog))
+            try:
+                diak.git.update_counts_mentoralt_miatt()
+            except Git.DoesNotExist:
+                logger.exception('A házifeladat-számlálók frissítése sikertelen: %s', diak.pk)
+                reszletek.append('a számlálók frissítése sikertelen: hiányzó Git-profil')
+            eredmenyek.append(f'{nev}: {repo.html_url}' + (' (' + '; '.join(reszletek) + ')' if reszletek else ''))
+        except (GithubException, requests.RequestException):
+            logger.exception('GitHub-repó létrehozása vagy lekérése sikertelen: %s', repo_nev)
+            eredmenyek.append(f'{nev}: a {repo_nev} repó létrehozása vagy lekérése sikertelen.')
+    return Response({'uzenet': 'Szervezeti kitűzés eredménye:\n' + '\n'.join(eredmenyek)})
 
 #####################################
 ### EGYESEK API

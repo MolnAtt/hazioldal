@@ -1,11 +1,162 @@
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
+from django.contrib.auth.models import Group, User
+from django.db.models import Model
 from django.http import HttpResponse
-from django.test import RequestFactory, SimpleTestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase
+from github import GithubException
+from rest_framework.test import APIRequestFactory, force_authenticate
 
+from APP.models import Feladat, Git, Hf, Kituzes, Mentoral
 from APP.templatetags.repofilterek import markdown
 from APP.views import kozossegi_szolgalat_user
+from APP.views_api import create_szervezeti_kituzes
+
+
+class GitSlugTests(SimpleTestCase):
+    @patch.object(Model, 'save')
+    def test_uj_profil_nevebol_keszult_slug(self, save):
+        git = Git(user=User(last_name='Nagy', first_name='Ágnes'))
+        git.save()
+        self.assertEqual(git.slug, 'nagy-agnes')
+
+    @patch.object(Model, 'save')
+    def test_megadott_slug_megmarad(self, save):
+        git = Git(user=User(last_name='Nagy', first_name='Ágnes'), slug='egyedi')
+        git.save()
+        self.assertEqual(git.slug, 'egyedi')
+
+    @patch.object(Model, 'save')
+    def test_meglevo_profil_slugja_nem_valtozik_a_nev_modositasa_utan(self, save):
+        git = Git(user=User(last_name='Kis', first_name='Ágnes'), slug='nagy-agnes')
+        git._state.adding = False
+        git.save()
+        self.assertEqual(git.slug, 'nagy-agnes')
+
+
+class SzervezetiKituzesTests(TestCase):
+    def setUp(self):
+        self.tanar = User.objects.create_user(username='tanar')
+        self.tanar.groups.add(Group.objects.create(name='tanar'))
+        self.csoport = Group.objects.create(name='22.F')
+        self.diak = User.objects.create_user(username='diak', last_name='Nagy', first_name='Ágnes')
+        self.diak.groups.add(self.csoport)
+        Git.objects.create(user=self.diak, username='diak-gh', email='', platform='')
+        self.mentor = User.objects.create_user(username='mentor')
+        Git.objects.create(user=self.mentor, username='mentor-gh', email='', platform='')
+        Mentoral.objects.create(mentor=self.mentor, mentoree=self.diak)
+        self.feladat = Feladat.objects.create(nev='Feladat', slug='3000J', url='https://example.com')
+        self.data = {'csoportid': self.csoport.pk, 'feladatid': self.feladat.pk, 'hatarido': '2026-12-20', 'diakid': self.diak.pk}
+
+    def ker(self, user=None):
+        request = APIRequestFactory().post('/', self.data, format='json')
+        force_authenticate(request, user=user or self.tanar)
+        return create_szervezeti_kituzes(request)
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Github')
+    def test_elokeszites_nem_hoz_letre_se_kituzest_se_repot(self, github):
+        self.data['elokeszites'] = True
+        response = self.ker()
+        self.assertEqual(response.data['diakok'], [{'id': self.diak.pk, 'nev': 'Ágnes Nagy'}])
+        self.assertFalse(Kituzes.objects.exists())
+        github.assert_not_called()
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Github')
+    def test_csoporton_kivuli_tanulora_nem_indithato(self, github):
+        self.data['diakid'] = self.mentor.pk
+        self.assertEqual(self.ker().status_code, 400)
+        github.assert_not_called()
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
+    @patch('APP.views_api.Github')
+    def test_repok_jogosultsagok_es_ujraprobalas(self, github, frissites):
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo.add_to_collaborators.side_effect = [None, object(), None, None]
+        repo.get_collaborator_permission.side_effect = ['write', 'write', 'read']
+        repo.get_collaborator_role_name.return_value = 'read'
+        github.return_value.get_organization.return_value.get_repo.return_value = repo
+
+        elso = self.ker()
+        masodik = self.ker()
+
+        self.assertIn('meghívó elfogadására vár: mentor-gh', elso.data['uzenet'])
+        self.assertEqual(masodik.status_code, 200)
+        self.assertEqual(Hf.objects.count(), 1)
+        self.assertEqual(Hf.objects.get().url, repo.html_url)
+        repo.add_to_collaborators.assert_any_call('diak-gh', permission='push')
+        repo.add_to_collaborators.assert_any_call('mentor-gh', permission='pull')
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
+    @patch('APP.views_api.Github')
+    def test_hianyzo_repo_letrehozasa_es_emelt_mentor_jog_jelzese(self, github, frissites):
+        szervezet = github.return_value.get_organization.return_value
+        szervezet.get_repo.side_effect = GithubException(404, {'message': 'Not Found'}, None)
+        repo = szervezet.create_repo.return_value
+        repo.private = True
+        repo.html_url = 'https://github.com/iskola/22_f-3000J-nagy-agnes'
+        repo.add_to_collaborators.return_value = None
+        repo.get_collaborator_permission.side_effect = ['write', 'admin']
+
+        response = self.ker()
+
+        szervezet.create_repo.assert_called_once_with('22_f-3000J-nagy-agnes', private=True)
+        self.assertIn('magasabb tényleges jogosultság: mentor-gh', response.data['uzenet'])
+        self.assertEqual(Hf.objects.get().url, repo.html_url)
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Github')
+    def test_nyilvanos_repoba_nem_ad_hozza_felhasznalokat(self, github):
+        repo = MagicMock(private=False)
+        github.return_value.get_organization.return_value.get_repo.return_value = repo
+        response = self.ker()
+        self.assertIn('nem privát', response.data['uzenet'])
+        repo.add_to_collaborators.assert_not_called()
+        self.assertFalse(Hf.objects.exists())
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
+    @patch('APP.views_api.Github')
+    def test_sikertelen_jogosultsag_kijelzese(self, github, frissites):
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo.add_to_collaborators.side_effect = [None, GithubException(403, {'message': 'Forbidden'}, None)]
+        repo.get_collaborator_permission.return_value = 'write'
+        github.return_value.get_organization.return_value.get_repo.return_value = repo
+
+        with self.assertLogs('APP.views_api', level='ERROR'):
+            response = self.ker()
+
+        self.assertIn('hozzáférés kiosztása sikertelen: mentor-gh', response.data['uzenet'])
+        self.assertEqual(Hf.objects.get().url, repo.html_url)
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Github')
+    def test_azonos_reponevekkel_nem_indul_el(self, github):
+        masik = User.objects.create_user(username='masik', last_name='Nagy', first_name='Ágnes')
+        masik.groups.add(self.csoport)
+        Git.objects.create(user=masik, username='masik-gh', email='', platform='')
+        response = self.ker()
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('ugyanaz a repónév', response.data['uzenet'])
+        github.assert_not_called()
+        self.assertFalse(Kituzes.objects.exists())
+
+    @patch('APP.views_api.Github')
+    def test_diak_nem_indithatja(self, github):
+        response = self.ker(self.diak)
+        self.assertEqual(response.status_code, 403)
+        github.assert_not_called()
 
 
 class MarkdownFilterSecurityTests(SimpleTestCase):

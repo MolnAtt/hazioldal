@@ -51,6 +51,7 @@ urlpatterns += [
     path('api/post/mentoral/create/tanar/', create_mentoral_tanar),
     path('api/get/mentoral/<str:mit>/read/', read_mentoral),
     path('api/post/kituzes/create/', create_kituzes),
+    path('api/post/kituzes/szervezeti/', create_szervezeti_kituzes),
     path('api/post/resetnullas/', resetnullas, name='resetnullas'),
     path('api/post/kozpercek/update/', change_kozpercek, name='change_kozpercek'),
     path('api/post/feladat/create/', create_feladat, name='create_feladat'),
