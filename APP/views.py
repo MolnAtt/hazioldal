@@ -497,7 +497,7 @@ def adminisztracio(request:HttpRequest) -> HttpResponse:
 @user_passes_test(lambda user: tagja(user, ['adminisztrator']))
 @require_http_methods(['GET', 'POST'])
 def feladat_slugok(request: HttpRequest) -> HttpResponse:
-    feladatok = Feladat.objects.order_by('nev', 'pk')
+    feladatok = Feladat.objects.filter(slug='regi_feladat').order_by('nev', 'pk')
     formok = [
         FeladatSlugForm(request.POST if request.method == 'POST' else None, instance=feladat, prefix=str(feladat.pk))
         for feladat in feladatok

@@ -10,7 +10,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from APP.models import Feladat, Git, Hf, Kituzes, Mentoral
 from APP.templatetags.repofilterek import markdown
-from APP.views import kozossegi_szolgalat_user
+from APP.views import feladat_slugok, kozossegi_szolgalat_user
 from APP.views_api import create_szervezeti_kituzes
 
 
@@ -33,6 +33,37 @@ class GitSlugTests(SimpleTestCase):
         git._state.adding = False
         git.save()
         self.assertEqual(git.slug, 'nagy-agnes')
+
+
+class FeladatSlugokTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(username='admin')
+        self.admin.groups.add(Group.objects.create(name='adminisztrator'))
+        self.regi = Feladat.objects.create(nev='Régi', slug='regi_feladat', url='https://example.com/regi')
+        self.uj = Feladat.objects.create(nev='Új', slug='uj-feladat', url='https://example.com/uj')
+        self.factory = RequestFactory()
+
+    @patch('APP.views.render', return_value=HttpResponse())
+    def test_csak_a_regi_slugos_feladatok_latszanak(self, render):
+        request = self.factory.get('/')
+        request.user = self.admin
+        feladat_slugok(request)
+        formok = render.call_args.args[2]['formok']
+        self.assertEqual([form.instance.pk for form in formok], [self.regi.pk])
+
+    @patch('APP.views.redirect', return_value=HttpResponse())
+    @patch('APP.views.messages.success')
+    def test_mentes_csak_a_regi_slugos_feladatot_modositja(self, success, redirect):
+        request = self.factory.post('/', {
+            f'{self.regi.pk}-slug': 'uj-slug',
+            f'{self.uj.pk}-slug': 'illetéktelen',
+        })
+        request.user = self.admin
+        feladat_slugok(request)
+        self.regi.refresh_from_db()
+        self.uj.refresh_from_db()
+        self.assertEqual(self.regi.slug, 'uj-slug')
+        self.assertEqual(self.uj.slug, 'uj-feladat')
 
 
 class SzervezetiKituzesTests(TestCase):
