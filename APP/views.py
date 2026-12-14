@@ -80,7 +80,7 @@ def index(request: HttpRequest) -> HttpResponse:
 def kezdolap(request: HttpRequest) -> HttpResponse:
     KEZDOLAP_KARTYAK = [
         {'felirat': 'Napló', 'link': '/naplo/', 'aktiv': True},
-        {'felirat': 'Házi feladatok', 'link': '/hazioldal/mentoralt/ellenorzes/', 'aktiv': True},
+        {'felirat': 'Házi feladatok', 'link': '/hazioldal/mentoralt/ellenorzes/', 'aktiv': Git.objects.filter(user=request.user).exists()},
         {'felirat': 'Közösségi szolgálat', 'link': '/hazioldal/kozossegi_szolgalat/', 'aktiv': True},
         {'felirat': 'Kampányok', 'link': '/hazioldal/kampany/', 'aktiv': False},
     ]

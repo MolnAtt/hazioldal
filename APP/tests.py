@@ -17,7 +17,7 @@ from rest_framework.test import APIRequestFactory, force_authenticate
 
 from APP.models import AIModel, Feladat, Git, Hf, Kituzes, Mentoral, Nyelv
 from APP.templatetags.repofilterek import markdown
-from APP.views import feladat_slugok, kozossegi_szolgalat_user, ujhf
+from APP.views import feladat_slugok, kezdolap, kozossegi_szolgalat_user, ujhf
 from APP.views_api import create_szervezeti_kituzes
 
 
@@ -40,6 +40,28 @@ class GitSlugTests(SimpleTestCase):
         git._state.adding = False
         git.save()
         self.assertEqual(git.slug, 'nagy-agnes')
+
+
+class KezdolapTests(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username='diak')
+        self.request = RequestFactory().get('/')
+        self.request.user = self.user
+
+    @patch('APP.views.render', return_value=HttpResponse())
+    def test_git_profil_nelkul_nincs_hazi_kartya(self, render):
+        kezdolap(self.request)
+        feliratok = [kartya['felirat'] for kartya in render.call_args.args[2]['kartyak']]
+        self.assertNotIn('Házi feladatok', feliratok)
+        self.assertIn('Napló', feliratok)
+        self.assertIn('Közösségi szolgálat', feliratok)
+
+    @patch('APP.views.render', return_value=HttpResponse())
+    def test_git_profillal_van_hazi_kartya(self, render):
+        Git.objects.create(user=self.user, username='diak', email='', platform='')
+        kezdolap(self.request)
+        feliratok = [kartya['felirat'] for kartya in render.call_args.args[2]['kartyak']]
+        self.assertIn('Házi feladatok', feliratok)
 
 
 class NyelvTests(TestCase):
