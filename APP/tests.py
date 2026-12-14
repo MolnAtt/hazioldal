@@ -132,8 +132,8 @@ class AIBiralatFelulettests(TestCase):
             tanar=self.tanar, group=Group.objects.create(name='osztaly'), feladat=feladat, hatarido=hatarido
         )
         self.hf = Hf.objects.create(kituzes=kituzes, user=diak, hatarido=hatarido, allapot='NINCS_BIRALAT')
-        AIModel.objects.create(nev='Első modell', slug='elso-modell')
-        AIModel.objects.create(nev='Második modell', slug='masodik-modell')
+        AIModel.objects.create(nev='Első modell', API_name='elso-modell.1')
+        AIModel.objects.create(nev='Második modell', API_name='masodik-modell')
 
     @patch.object(Hf, 'megoldasai_es_biralatai', return_value=[])
     def megjelenites(self, user, _):
@@ -143,7 +143,7 @@ class AIBiralatFelulettests(TestCase):
 
     def test_tanar_latja_a_modellvalasztot(self):
         response = self.megjelenites(self.tanar)
-        self.assertContains(response, '<option value="elso-modell">Első modell</option>')
+        self.assertContains(response, '<option value="elso-modell.1">Első modell</option>')
         self.assertContains(response, '<option value="masodik-modell">Második modell</option>')
         self.assertContains(response, 'id="ai-biralat"')
 

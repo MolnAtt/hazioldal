@@ -360,7 +360,7 @@ class Temakor(models.Model):
 
 class AIModel(models.Model):
     nev = models.CharField(max_length=255)
-    slug = models.SlugField(max_length=50)
+    API_name = models.CharField(max_length=255)
 
     class Meta:
         verbose_name = 'AI modell'

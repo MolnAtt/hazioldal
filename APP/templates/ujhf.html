@@ -268,7 +268,7 @@
                         <label for="ai-modell">AI modell</label>
                         <select id="ai-modell">
                             {% for modell in ai_modellek %}
-                            <option value="{{ modell.slug }}">{{ modell.nev }}</option>
+                            <option value="{{ modell.API_name }}">{{ modell.nev }}</option>
                             {% empty %}
                             <option value="">Nincs elérhető AI modell</option>
                             {% endfor %}
