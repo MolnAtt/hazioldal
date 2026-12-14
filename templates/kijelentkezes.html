@@ -1,0 +1,8 @@
+{% load static %}
+{% if user.is_authenticated %}
+<link rel="stylesheet" href="{% static 'css/kijelentkezes.css' %}">
+<form class="kijelentkezes" method="post" action="{% url 'logout' %}">
+    {% csrf_token %}
+    <button type="submit">Kijelentkezés</button>
+</form>
+{% endif %}

@@ -9,7 +9,9 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Model
 from django.forms import modelform_factory
 from django.http import HttpResponse
-from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.template.loader import render_to_string
+from django.test import Client, RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone
 from github import GithubException
 from PIL import Image
@@ -62,6 +64,31 @@ class KezdolapTests(TestCase):
         kezdolap(self.request)
         feliratok = [kartya['felirat'] for kartya in render.call_args.args[2]['kartyak']]
         self.assertIn('Házi feladatok', feliratok)
+
+
+class KijelentkezesTests(TestCase):
+    def test_git_profil_nelkuli_felhasznalo_kijelentkezhet(self):
+        user = User.objects.create_user(username='felelos')
+        user.groups.add(Group.objects.create(name='kozossegi_szolgalatos'))
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(user)
+
+        for url in ('/', reverse('kozossegi_szolgalat'), reverse('kozossegi_szolgalat_user', args=[user.pk])):
+            response = client.get(url)
+            self.assertContains(response, 'action="/accounts/logout/"')
+            self.assertContains(response, 'name="csrfmiddlewaretoken"')
+
+        response = client.post(reverse('logout'), {'csrfmiddlewaretoken': client.cookies['csrftoken'].value})
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn('_auth_user_id', client.session)
+
+    def test_naplo_valaszto_tartalmazza_a_kijelentkezest(self):
+        user = User.objects.create_user(username='diak')
+        request = RequestFactory().get('/naplo/')
+        request.user = user
+        html = render_to_string('app_naplo/valaszto.html', {'cim': 'Napló', 'linkek': []}, request=request)
+        self.assertIn('action="/accounts/logout/"', html)
+        self.assertIn('Kijelentkezés', html)
 
 
 class NyelvTests(TestCase):

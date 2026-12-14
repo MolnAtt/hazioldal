@@ -45,7 +45,10 @@
                 <small class="smalltext">Ne felejtsd el elmenteni a fiókbeállításaidat!</small>
                 <div class="gombok">
                     <button id="update" onclick="update_git()">Módosítások mentése</button>
-                    <a href="/accounts/logout/"><button id="logout">Kijelentkezés</button></a>
+                    <form method="post" action="{% url 'logout' %}">
+                        {% csrf_token %}
+                        <button type="submit" id="logout">Kijelentkezés</button>
+                    </form>
                 </div>
             </div>
 

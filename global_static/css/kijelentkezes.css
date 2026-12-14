@@ -1,0 +1,20 @@
+.kijelentkezes {
+    display: flex;
+    justify-content: flex-end;
+    padding: 0.5rem 1rem;
+}
+
+.kijelentkezes button {
+    background: #303a4a;
+    border: 1px solid #6d7f96;
+    border-radius: 0.4rem;
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+    padding: 0.45rem 0.8rem;
+}
+
+.kijelentkezes button:hover,
+.kijelentkezes button:focus-visible {
+    background: #46566b;
+}

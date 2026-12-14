@@ -26,6 +26,7 @@
     <script src="{% static 'app_naplo/js/pont.js' %}" defer></script>
 </head>
 <body>
+    {% include 'kijelentkezes.html' %}
     <input type="hidden" id="osztaly_name" name="osztaly_name" value="{{ a_dolgozat.osztaly.name }}">
     <input type="hidden" id="dolgozat_slug" name="dolgozat_slug" value="{{ a_dolgozat.slug }}">
     <header>
