@@ -9,6 +9,7 @@ from django.utils import timezone as tz
 from django.utils import dateformat
 from django.utils.text import slugify
 from APP.seged import ez_a_tanev, evnyito, kov_evnyito, evfolyam_szamitas
+from APP.validators import valid_ikon
 from github import Github, Auth
 import os
 
@@ -373,7 +374,7 @@ class AIModel(models.Model):
 class Nyelv(models.Model):
     nev = models.CharField(max_length=255)
     slug = models.SlugField(max_length=50)
-    ikon = models.ImageField(upload_to='nyelvek/', blank=True)
+    ikon = models.FileField(upload_to='nyelvek/', blank=True, validators=[valid_ikon])
     regexpattern = models.TextField()
 
     class Meta:

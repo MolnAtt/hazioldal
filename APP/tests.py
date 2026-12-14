@@ -86,6 +86,33 @@ class NyelvTests(TestCase):
             nyelv = form.save()
             self.assertTrue(nyelv.ikon.storage.exists(nyelv.ikon.name))
 
+    def test_svg_ikon_feltoltese(self):
+        tartalom = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M0 0h8v8z"/></svg>'
+        icon = SimpleUploadedFile(
+            'python.svg', tartalom,
+            content_type='image/svg+xml',
+        )
+        form_class = modelform_factory(Nyelv, fields=['nev', 'slug', 'regexpattern', 'ikon'])
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            form = form_class({'nev': 'Python', 'slug': 'python', 'regexpattern': r'\.py$'}, {'ikon': icon})
+            self.assertTrue(form.is_valid(), form.errors)
+            nyelv = form.save()
+            self.assertEqual(nyelv.ikon.read(), tartalom)
+
+    def test_veszelyes_svg_elutasitasa(self):
+        form_class = modelform_factory(Nyelv, fields=['nev', 'slug', 'regexpattern', 'ikon'])
+        for tartalom in (
+            b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>',
+            b'<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>',
+            b'<svg xmlns="http://www.w3.org/2000/svg"><use href="https://example.com/a.svg#x"/></svg>',
+            b'<!DOCTYPE svg [<!ENTITY x "test">]><svg xmlns="http://www.w3.org/2000/svg">&x;</svg>',
+        ):
+            with self.subTest(tartalom=tartalom):
+                icon = SimpleUploadedFile('icon.svg', tartalom, content_type='image/svg+xml')
+                form = form_class({'nev': 'Python', 'slug': 'python', 'regexpattern': r'\.py$'}, {'ikon': icon})
+                self.assertFalse(form.is_valid())
+                self.assertIn('ikon', form.errors)
+
 
 class FeladatSlugokTests(TestCase):
     def setUp(self):

@@ -17,6 +17,9 @@ biztonságos URL-ek és a nem engedélyezett HTML-elemek nem maradnak meg.
 Az adminisztrációban feltöltött nyelvikonok a `media/` könyvtárba kerülnek.
 Éles környezetben a webszerveren külön be kell állítani a `/media/` útvonal
 kiszolgálását ebből a könyvtárból; a fájlokat a telepítések során meg kell őrizni.
+A nyelvikon legfeljebb 2 MB-os kép vagy SVG lehet. Az SVG csak biztonságos
+alakzatokat és belső hivatkozásokat tartalmazhat; szkriptek és stíluslapok nem
+engedélyezettek.
 
 ## Szervezeti kitűzés
 
