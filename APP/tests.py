@@ -206,6 +206,24 @@ class AIBiralatFelulettests(TestCase):
         self.assertNotContains(response, 'id="ai-modell"')
         self.assertNotContains(response, 'id="ai-biralat"')
 
+    @override_settings(MEDIA_URL='/media/')
+    def test_nyelvikon_megjelenik_mindket_reszletnezetben(self):
+        nyelv = Nyelv.objects.create(nev='C++', slug='cpp', regexpattern=r'\.cpp$', ikon='nyelvek/cpp.svg')
+        feladat = self.hf.kituzes.feladat
+        feladat.nyelv = nyelv
+        feladat.save(update_fields=['nyelv'])
+        response = self.megjelenites(self.mentor)
+        self.assertContains(response, 'class="hf-nyelv-ikon"', count=2)
+        self.assertContains(response, 'src="/media/nyelvek/cpp.svg"', count=2)
+        self.assertContains(response, 'alt="C++"', count=2)
+
+    def test_nyelv_vagy_ikon_nelkul_nincs_kep(self):
+        self.assertNotContains(self.megjelenites(self.mentor), 'class="hf-nyelv-ikon"')
+        feladat = self.hf.kituzes.feladat
+        feladat.nyelv = Nyelv.objects.create(nev='C++', slug='cpp', regexpattern=r'\.cpp$')
+        feladat.save(update_fields=['nyelv'])
+        self.assertNotContains(self.megjelenites(self.mentor), 'class="hf-nyelv-ikon"')
+
 
 class SzervezetiKituzesTests(TestCase):
     def setUp(self):

@@ -40,7 +40,12 @@
             </div>
             <div class="hf-details-content">
                 <div class="hf-details-header {% if hf.allapot == "MINDEN_BIRALAT_POZITIV" %}kesz{% elif hf.allapot == "VAN_NEGATIV_BIRALAT" %}gubanc{% elif hf.allapot == "NINCS_REPO" and not hataridoben_van or hf.allapot == "NINCS_MO" and not hataridoben_van %}gubanc{% endif %}">
-                    <h1>{{ hf.kituzes.feladat.nev|escape }}</h1>
+                    <div class="hf-feladat-cim">
+                        <h1>{{ hf.kituzes.feladat.nev|escape }}</h1>
+                        {% if hf.kituzes.feladat.nyelv.ikon %}
+                        <img class="hf-nyelv-ikon" src="{{ hf.kituzes.feladat.nyelv.ikon.url }}" alt="{{ hf.kituzes.feladat.nyelv.nev }}" title="{{ hf.kituzes.feladat.nyelv.nev }}">
+                        {% endif %}
+                    </div>
                     <h2>{{ hf.kituzes.feladat.temai.first.nev|escape }}</h2>
                     <a href="{{ hf.kituzes.feladat.url|escape }}" class="hf-details-header-link">Feladatleírás</a>
                     <div class="hf-details-status">
@@ -115,7 +120,12 @@
                     </summary>
                     <div class="hf-details-as-chat-header-content">
                         <label for="">Feladat</label>
-                        <h1>{{ hf.kituzes.feladat.nev|escape }}</h1>
+                        <div class="hf-feladat-cim">
+                            <h1>{{ hf.kituzes.feladat.nev|escape }}</h1>
+                            {% if hf.kituzes.feladat.nyelv.ikon %}
+                            <img class="hf-nyelv-ikon" src="{{ hf.kituzes.feladat.nyelv.ikon.url }}" alt="{{ hf.kituzes.feladat.nyelv.nev }}" title="{{ hf.kituzes.feladat.nyelv.nev }}">
+                            {% endif %}
+                        </div>
                         <label for="">Témakör</label>
                         <h2>{{ hf.kituzes.feladat.temai.first.nev|escape }}</h2>
                         <a href="{{ hf.kituzes.feladat.url|escape }}" class="hf-details-header-link">Feladatleírás</a>

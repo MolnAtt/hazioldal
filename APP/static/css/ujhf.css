@@ -169,6 +169,25 @@ kbd {
     margin: 0.5rem 1rem;
 }
 
+.hf-feladat-cim {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+}
+
+.hf-feladat-cim h1 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.hf-nyelv-ikon {
+    width: 2.5rem;
+    height: 2.5rem;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
 .hf-details-header.kesz {
     background-color: #17391c; /* 6 * hsla(216, 28%, 10%, 1) + #33FF00 */
     border-color: #1a5219; /* 6 * hsla(216, 28%, 10%, 1) + #33FF00 */
