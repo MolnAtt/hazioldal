@@ -358,10 +358,37 @@ class Temakor(models.Model):
         return f'{self.nev} ({self.sorrend})'
 
 
+class AIModel(models.Model):
+    nev = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=50)
+
+    class Meta:
+        verbose_name = 'AI modell'
+        verbose_name_plural = 'AI modellek'
+
+    def __str__(self):
+        return self.nev
+
+
+class Nyelv(models.Model):
+    nev = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=50)
+    ikon = models.ImageField(upload_to='nyelvek/', blank=True)
+    regexpattern = models.TextField()
+
+    class Meta:
+        verbose_name = 'Nyelv'
+        verbose_name_plural = 'Nyelvek'
+
+    def __str__(self):
+        return self.nev
+
+
 class Feladat(models.Model):
     nev = models.CharField(max_length=255)
     slug = models.SlugField(max_length=50)
     url = models.URLField()
+    nyelv = models.ForeignKey(Nyelv, on_delete=models.SET_NULL, null=True, blank=True)
     temai = models.ManyToManyField(Temakor)
     megoldas = models.TextField(blank=True, null=True)
     javitas = models.TextField(blank=True, null=True)

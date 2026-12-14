@@ -1,16 +1,23 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from datetime import timedelta
+from io import BytesIO
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth.models import Group, User
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models import Model
+from django.forms import modelform_factory
 from django.http import HttpResponse
-from django.test import RequestFactory, SimpleTestCase, TestCase
+from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from github import GithubException
+from PIL import Image
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from APP.models import Feladat, Git, Hf, Kituzes, Mentoral
+from APP.models import AIModel, Feladat, Git, Hf, Kituzes, Mentoral, Nyelv
 from APP.templatetags.repofilterek import markdown
-from APP.views import feladat_slugok, kozossegi_szolgalat_user
+from APP.views import feladat_slugok, kozossegi_szolgalat_user, ujhf
 from APP.views_api import create_szervezeti_kituzes
 
 
@@ -33,6 +40,29 @@ class GitSlugTests(SimpleTestCase):
         git._state.adding = False
         git.save()
         self.assertEqual(git.slug, 'nagy-agnes')
+
+
+class NyelvTests(TestCase):
+    def test_feladat_nyelv_nelkul_es_nyelv_torlese_utan(self):
+        nyelv = Nyelv.objects.create(nev='Python', slug='python', regexpattern=r'\.py$')
+        feladat = Feladat.objects.create(nev='Feladat', slug='feladat', url='https://example.com')
+        self.assertIsNone(feladat.nyelv)
+        feladat.nyelv = nyelv
+        feladat.save()
+        nyelv.delete()
+        feladat.refresh_from_db()
+        self.assertIsNone(feladat.nyelv)
+
+    def test_ikon_feltoltese(self):
+        image = BytesIO()
+        Image.new('RGB', (1, 1)).save(image, format='PNG')
+        icon = SimpleUploadedFile('python.png', image.getvalue(), content_type='image/png')
+        form_class = modelform_factory(Nyelv, fields=['nev', 'slug', 'regexpattern', 'ikon'])
+        with TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            form = form_class({'nev': 'Python', 'slug': 'python', 'regexpattern': r'\.py$'}, {'ikon': icon})
+            self.assertTrue(form.is_valid(), form.errors)
+            nyelv = form.save()
+            self.assertTrue(nyelv.ikon.storage.exists(nyelv.ikon.name))
 
 
 class FeladatSlugokTests(TestCase):
@@ -64,6 +94,41 @@ class FeladatSlugokTests(TestCase):
         self.uj.refresh_from_db()
         self.assertEqual(self.regi.slug, 'uj-slug')
         self.assertEqual(self.uj.slug, 'uj-feladat')
+
+
+class AIBiralatFelulettests(TestCase):
+    def setUp(self):
+        self.tanar = User.objects.create_user(username='tanar')
+        self.tanar.groups.add(Group.objects.create(name='tanar'))
+        self.mentor = User.objects.create_user(username='mentor')
+        diak = User.objects.create_user(username='diak')
+        Mentoral.objects.create(mentor=self.tanar, mentoree=diak)
+        Mentoral.objects.create(mentor=self.mentor, mentoree=diak)
+        hatarido = timezone.now() + timedelta(days=1)
+        feladat = Feladat.objects.create(nev='Feladat', slug='feladat', url='https://example.com')
+        kituzes = Kituzes.objects.create(
+            tanar=self.tanar, group=Group.objects.create(name='osztaly'), feladat=feladat, hatarido=hatarido
+        )
+        self.hf = Hf.objects.create(kituzes=kituzes, user=diak, hatarido=hatarido, allapot='NINCS_BIRALAT')
+        AIModel.objects.create(nev='Első modell', slug='elso-modell')
+        AIModel.objects.create(nev='Második modell', slug='masodik-modell')
+
+    @patch.object(Hf, 'megoldasai_es_biralatai', return_value=[])
+    def megjelenites(self, user, _):
+        request = RequestFactory().get('/')
+        request.user = user
+        return ujhf(request, self.hf.pk)
+
+    def test_tanar_latja_a_modellvalasztot(self):
+        response = self.megjelenites(self.tanar)
+        self.assertContains(response, '<option value="elso-modell">Első modell</option>')
+        self.assertContains(response, '<option value="masodik-modell">Második modell</option>')
+        self.assertContains(response, 'id="ai-biralat"')
+
+    def test_nem_tanar_mentor_nem_latja(self):
+        response = self.megjelenites(self.mentor)
+        self.assertNotContains(response, 'id="ai-modell"')
+        self.assertNotContains(response, 'id="ai-biralat"')
 
 
 class SzervezetiKituzesTests(TestCase):

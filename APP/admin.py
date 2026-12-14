@@ -2,7 +2,7 @@ from django.contrib import admin
 from django import forms
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.core.exceptions import PermissionDenied
-from .models import Git,Tanit, Mentoral, Temakor, Feladat, Kituzes, Hf, Mo, Biralat, Egyes, Haladek_kerelem, HaziCsoport, Kampany
+from .models import AIModel, Nyelv, Git,Tanit, Mentoral, Temakor, Feladat, Kituzes, Hf, Mo, Biralat, Egyes, Haladek_kerelem, HaziCsoport, Kampany
 
 from datetime import timedelta
 from APP.seged import *
@@ -223,6 +223,8 @@ admin.site.register(Haladek_kerelem, Haladek_kerelemAdmin)
 admin.site.register(Tanit)
 admin.site.register(Mentoral)
 admin.site.register(Temakor)
+admin.site.register(AIModel)
+admin.site.register(Nyelv)
 
 
 admin.site.register(Mo)

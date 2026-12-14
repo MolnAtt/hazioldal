@@ -220,6 +220,7 @@ def ujhf(request:HttpRequest, hfid:int) -> HttpResponse:
         # Boolean filters
         'mentor_vagyok': Mentoral.ja(request.user, a_hf.user),
         'tanar_vagyok': tagja(request.user, ['tanar']),
+        'ai_modellek': AIModel.objects.order_by('nev', 'pk'),
         'mentoralt_vagyok': request.user == a_hf.user,
         'van_mar_megoldas': csak_megoldasok.exists(),
         # Boolean actions

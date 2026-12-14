@@ -263,6 +263,19 @@
                 {% endif %}
                 {% elif mentor_vagyok and uj_biralatot_rogzithetek %}
                 <div class="hf-chat-interact">
+                    {% if tanar_vagyok %}
+                    <div class="ai-biralat">
+                        <label for="ai-modell">AI modell</label>
+                        <select id="ai-modell">
+                            {% for modell in ai_modellek %}
+                            <option value="{{ modell.slug }}">{{ modell.nev }}</option>
+                            {% empty %}
+                            <option value="">Nincs elérhető AI modell</option>
+                            {% endfor %}
+                        </select>
+                        <button type="button" id="ai-biralat" disabled title="Az AI-bírálat még nem érhető el">AI</button>
+                    </div>
+                    {% endif %}
                     <div class="hf-chat-input">
                         <div class="grow-wrap">
                             <textarea 

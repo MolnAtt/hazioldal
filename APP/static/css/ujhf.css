@@ -510,6 +510,32 @@ span.undo:hover {
     width: 100%;
 }
 
+.ai-biralat {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    align-self: flex-start;
+    flex-wrap: wrap;
+    margin-bottom: 0.5rem;
+}
+
+.ai-biralat select {
+    max-width: 100%;
+    background-color: hsla(216, 28%, 20%, 1);
+    color: var(--body-fg-color);
+    padding: 0.5rem;
+}
+
+.hf-chat-interact .ai-biralat button {
+    height: auto;
+    border-radius: 0.5rem;
+}
+
+.hf-chat-interact .ai-biralat button:disabled {
+    cursor: not-allowed;
+    opacity: 0.6;
+}
+
 .mentosor {
     display: flex;
     flex-direction: row;

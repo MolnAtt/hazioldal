@@ -14,6 +14,10 @@ A beküldött szövegek Markdownként jelennek meg. A rendszer a létrehozott HT
 engedélyezési listával tisztítja; az eseménykezelők, egyéni stílusok, nem
 biztonságos URL-ek és a nem engedélyezett HTML-elemek nem maradnak meg.
 
+Az adminisztrációban feltöltött nyelvikonok a `media/` könyvtárba kerülnek.
+Éles környezetben a webszerveren külön be kell állítani a `/media/` útvonal
+kiszolgálását ebből a könyvtárból; a fájlokat a telepítések során meg kell őrizni.
+
 ## Szervezeti kitűzés
 
 A `local_settings.py` állományban a `GITHUB_ORGANISATION` a szervezet GitHub-neve,
