@@ -3,6 +3,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from datetime import datetime
+from urllib.parse import quote
 import logging
 import re
 import local_settings
@@ -42,6 +43,25 @@ def update_git(request):
 
 ####################################
 ## HF API
+
+def github_szerepkor(token, szervezet, repo, felhasznalo):
+    url = 'https://api.github.com/repos/{}/{}/collaborators/{}/permission'.format(
+        quote(szervezet, safe=''), quote(repo, safe=''), quote(felhasznalo, safe='')
+    )
+    valasz = requests.get(
+        url,
+        headers={'Authorization': f'Bearer {token}', 'Accept': 'application/vnd.github+json'},
+        timeout=15,
+        allow_redirects=False,
+    )
+    valasz.raise_for_status()
+    if valasz.status_code != 200:
+        raise requests.RequestException('Váratlan GitHub-válasz a szerepkör lekérdezésekor.')
+    adatok = valasz.json()
+    if not isinstance(adatok, dict) or not isinstance(adatok.get('role_name'), str):
+        raise requests.RequestException('Hiányzó GitHub-szerepkör a válaszban.')
+    return adatok['role_name']
+
 
 def get_hf(request, hfid:int):
     if not request.user.is_authenticated:
@@ -564,6 +584,7 @@ def create_szervezeti_kituzes(request):
             hf.update_allapot()
             fuggo = []
             hibas = []
+            ellenorzes_hibas = []
             tobb_jog = []
             for felhasznalonev, jog in jogosultak.values():
                 try:
@@ -574,10 +595,18 @@ def create_szervezeti_kituzes(request):
                         tenyleges_jog = repo.get_collaborator_permission(felhasznalonev)
                         if tenyleges_jog == 'none':
                             fuggo.append(felhasznalonev)
-                        elif jog == 'pull' and (
-                            tenyleges_jog != 'read' or repo.get_collaborator_role_name(felhasznalonev) != 'read'
-                        ):
-                            tobb_jog.append(felhasznalonev)
+                        elif jog == 'pull':
+                            if tenyleges_jog != 'read':
+                                tobb_jog.append(felhasznalonev)
+                            else:
+                                try:
+                                    szerepkor = github_szerepkor(token, szervezet_neve, repo_nev, felhasznalonev)
+                                except requests.RequestException:
+                                    logger.exception('GitHub-szerepkör ellenőrzése sikertelen: %s / %s', repo_nev, felhasznalonev)
+                                    ellenorzes_hibas.append(felhasznalonev)
+                                else:
+                                    if szerepkor != 'read':
+                                        tobb_jog.append(felhasznalonev)
                 except (GithubException, requests.RequestException):
                     logger.exception('GitHub-hozzáférés kiosztása sikertelen: %s / %s', repo_nev, felhasznalonev)
                     hibas.append(felhasznalonev)
@@ -586,6 +615,8 @@ def create_szervezeti_kituzes(request):
                 reszletek.append('meghívó elfogadására vár: ' + ', '.join(fuggo))
             if hibas:
                 reszletek.append('hozzáférés kiosztása sikertelen: ' + ', '.join(hibas))
+            if ellenorzes_hibas:
+                reszletek.append('jogosultság ellenőrzése sikertelen: ' + ', '.join(ellenorzes_hibas))
             if tobb_jog:
                 reszletek.append('az olvasásinál magasabb tényleges jogosultság: ' + ', '.join(tobb_jog))
             try:
