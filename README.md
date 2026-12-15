@@ -34,6 +34,7 @@ ad. A GitHub-meghívókat a címzetteknek el kell fogadniuk. Az eredmény jelzi 
 függő meghívásokat, a hibákat és a mentorok esetleges magasabb tényleges jogait.
 Ismétléskor a már létező privát repót használja; a hiányos művelet újrapróbálható.
 Feldolgozás közben az oldalt nyitva kell tartani.
+A részletes, másolható eredmény a kitűzés oldalán és a böngésző konzoljában jelenik meg.
 
 ## Contributing - Hogyan tudok közreműködni?
 [Kattints ide](CONTRIBUTING.md) a közreműködéssel kapcsolatos útmutatáshoz

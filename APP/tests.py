@@ -363,7 +363,13 @@ class SzervezetiKituzesTests(TestCase):
     @patch('APP.views_api.Github')
     def test_sikertelen_jogosultsag_kijelzese(self, github, frissites):
         repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
-        repo.add_to_collaborators.side_effect = [None, GithubException(403, {'message': 'Forbidden'}, None)]
+        repo.add_to_collaborators.side_effect = [
+            None,
+            GithubException(403, {
+                'message': 'Resource not accessible by personal access token',
+                'errors': [{'resource': 'Invitation', 'code': 'forbidden', 'message': 'test-token'}],
+            }, {'X-GitHub-Request-Id': 'ABC123'}),
+        ]
         repo.get_collaborator_permission.return_value = 'write'
         github.return_value.get_organization.return_value.get_repo.return_value = repo
 
@@ -371,7 +377,46 @@ class SzervezetiKituzesTests(TestCase):
             response = self.ker()
 
         self.assertIn('hozzáférés kiosztása sikertelen: mentor-gh', response.data['uzenet'])
+        self.assertIn('HTTP 403', response.data['uzenet'])
+        self.assertIn('Resource not accessible by personal access token', response.data['uzenet'])
+        self.assertIn('Invitation; forbidden; [TOKEN ELREJTVE]', response.data['uzenet'])
+        self.assertIn('GitHub kérésazonosító: ABC123', response.data['uzenet'])
+        self.assertNotIn('test-token', response.data['uzenet'])
+        self.assertIn('hozzáférés ellenőrizve: diak-gh', response.data['uzenet'])
         self.assertEqual(Hf.objects.get().url, repo.html_url)
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
+    @patch('APP.views_api.Github')
+    def test_jogosultsag_lekerdezes_hibaja_nem_meghivasi_hiba(self, github, frissites):
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo.add_to_collaborators.return_value = None
+        repo.get_collaborator_permission.side_effect = [
+            'write', GithubException(403, {'message': 'No permission'}, None),
+        ]
+        github.return_value.get_organization.return_value.get_repo.return_value = repo
+
+        with self.assertLogs('APP.views_api', level='ERROR'):
+            response = self.ker()
+
+        self.assertIn('jogosultság ellenőrzése sikertelen: mentor-gh: HTTP 403; No permission', response.data['uzenet'])
+        self.assertNotIn('hozzáférés kiosztása sikertelen', response.data['uzenet'])
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
+    @patch('APP.views_api.Github')
+    def test_diak_alacsonyabb_jog_jelzese(self, github, frissites):
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo.add_to_collaborators.side_effect = [None, object()]
+        repo.get_collaborator_permission.return_value = 'read'
+        github.return_value.get_organization.return_value.get_repo.return_value = repo
+
+        response = self.ker()
+
+        self.assertIn('a kértnél alacsonyabb tényleges jogosultság: diak-gh (kért: push, tényleges: read)',
+                      response.data['uzenet'])
 
     @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
     @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)

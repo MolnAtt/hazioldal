@@ -57,10 +57,51 @@ def github_szerepkor(token, szervezet, repo, felhasznalo):
     valasz.raise_for_status()
     if valasz.status_code != 200:
         raise requests.RequestException('Váratlan GitHub-válasz a szerepkör lekérdezésekor.')
-    adatok = valasz.json()
+    try:
+        adatok = valasz.json()
+    except ValueError as hiba:
+        raise requests.RequestException('A GitHub válasza nem érvényes JSON.') from hiba
     if not isinstance(adatok, dict) or not isinstance(adatok.get('role_name'), str):
         raise requests.RequestException('Hiányzó GitHub-szerepkör a válaszban.')
     return adatok['role_name']
+
+
+def github_hiba_reszletei(hiba, token):
+    reszletek = []
+    if isinstance(hiba, GithubException):
+        statusz = hiba.status
+        adatok = hiba.data
+        fejlecek = hiba.headers or {}
+    else:
+        valasz = hiba.response
+        statusz = valasz.status_code if valasz is not None else None
+        fejlecek = valasz.headers if valasz is not None else {}
+        adatok = None
+        if valasz is not None:
+            try:
+                adatok = valasz.json()
+            except ValueError:
+                pass
+    if statusz is not None:
+        reszletek.append(f'HTTP {statusz}')
+    if isinstance(adatok, dict):
+        if isinstance(adatok.get('message'), str):
+            reszletek.append(adatok['message'])
+        for elem in adatok.get('errors', []) if isinstance(adatok.get('errors'), list) else []:
+            if isinstance(elem, str):
+                reszletek.append(elem)
+            elif isinstance(elem, dict):
+                reszletek.extend(str(elem[kulcs]) for kulcs in ('resource', 'field', 'code', 'message')
+                                 if isinstance(elem.get(kulcs), str))
+    keres_id = next((ertek for kulcs, ertek in fejlecek.items()
+                     if kulcs.lower() == 'x-github-request-id'), None)
+    if keres_id:
+        reszletek.append(f'GitHub kérésazonosító: {keres_id}')
+    if not reszletek:
+        reszletek.append(f'{type(hiba).__name__}: {hiba}' if isinstance(hiba, requests.RequestException)
+                         else type(hiba).__name__)
+    szoveg = '; '.join(str(reszlet) for reszlet in reszletek)
+    return szoveg.replace(token, '[TOKEN ELREJTVE]') if token else szoveg
 
 
 def get_hf(request, hfid:int):
@@ -555,9 +596,9 @@ def create_szervezeti_kituzes(request):
     try:
         github = Github(auth=Auth.Token(token))
         szervezet = github.get_organization(szervezet_neve)
-    except (GithubException, requests.RequestException):
+    except (GithubException, requests.RequestException) as hiba:
         logger.exception('A GitHub-szervezet nem érhető el')
-        return Response({'uzenet': 'A GitHub-szervezet nem érhető el; ellenőrizd a jogosultságokat és a beállításokat.'}, status=502)
+        return Response({'uzenet': 'A GitHub-szervezet nem érhető el: ' + github_hiba_reszletei(hiba, token)}, status=502)
 
     hatarido = datetime.combine(hatarido, datetime.min.time())
     if settings.USE_TZ:
@@ -566,13 +607,18 @@ def create_szervezeti_kituzes(request):
     eredmenyek = []
     for diak, repo_nev, jogosultak in tervek:
         nev = diak.get_full_name() or diak.username
+        muvelet = 'repó lekérése'
         try:
             try:
                 repo = szervezet.get_repo(repo_nev)
+                repo_allapot = 'meglévő privát repó'
             except GithubException as hiba:
                 if hiba.status != 404:
                     raise
+                muvelet = 'repó létrehozása'
                 repo = szervezet.create_repo(repo_nev, private=True)
+                repo_allapot = 'új privát repó létrehozva'
+            muvelet = 'repó adatainak lekérése'
             if not repo.private:
                 eredmenyek.append(f'{nev}: a {repo_nev} repó nem privát, ezért kimaradt.')
                 continue
@@ -586,31 +632,39 @@ def create_szervezeti_kituzes(request):
             hibas = []
             ellenorzes_hibas = []
             tobb_jog = []
+            kevesebb_jog = []
+            sikeres = []
             for felhasznalonev, jog in jogosultak.values():
                 try:
                     meghivo = repo.add_to_collaborators(felhasznalonev, permission=jog)
-                    if meghivo is not None:
-                        fuggo.append(felhasznalonev)
-                    else:
-                        tenyleges_jog = repo.get_collaborator_permission(felhasznalonev)
-                        if tenyleges_jog == 'none':
-                            fuggo.append(felhasznalonev)
-                        elif jog == 'pull':
-                            if tenyleges_jog != 'read':
-                                tobb_jog.append(felhasznalonev)
-                            else:
-                                try:
-                                    szerepkor = github_szerepkor(token, szervezet_neve, repo_nev, felhasznalonev)
-                                except requests.RequestException:
-                                    logger.exception('GitHub-szerepkör ellenőrzése sikertelen: %s / %s', repo_nev, felhasznalonev)
-                                    ellenorzes_hibas.append(felhasznalonev)
-                                else:
-                                    if szerepkor != 'read':
-                                        tobb_jog.append(felhasznalonev)
-                except (GithubException, requests.RequestException):
+                except (GithubException, requests.RequestException) as hiba:
                     logger.exception('GitHub-hozzáférés kiosztása sikertelen: %s / %s', repo_nev, felhasznalonev)
-                    hibas.append(felhasznalonev)
+                    hibas.append(f'{felhasznalonev} ({jog}): {github_hiba_reszletei(hiba, token)}')
+                    continue
+                if meghivo is not None:
+                    fuggo.append(f'{felhasznalonev} ({jog})')
+                else:
+                    try:
+                        tenyleges_jog = repo.get_collaborator_permission(felhasznalonev)
+                        if jog == 'pull' and tenyleges_jog == 'read':
+                            szerepkor = github_szerepkor(token, szervezet_neve, repo_nev, felhasznalonev)
+                        else:
+                            szerepkor = tenyleges_jog
+                    except (GithubException, requests.RequestException) as hiba:
+                        logger.exception('GitHub-jogosultság ellenőrzése sikertelen: %s / %s', repo_nev, felhasznalonev)
+                        ellenorzes_hibas.append(f'{felhasznalonev}: {github_hiba_reszletei(hiba, token)}')
+                        continue
+                    if tenyleges_jog == 'none':
+                        fuggo.append(f'{felhasznalonev} ({jog})')
+                    elif jog == 'pull' and szerepkor != 'read':
+                        tobb_jog.append(f'{felhasznalonev} ({szerepkor})')
+                    elif jog == 'push' and tenyleges_jog not in ('write', 'admin'):
+                        kevesebb_jog.append(f'{felhasznalonev} (kért: {jog}, tényleges: {szerepkor})')
+                    else:
+                        sikeres.append(f'{felhasznalonev} (kért: {jog}, tényleges: {szerepkor})')
             reszletek = []
+            if sikeres:
+                reszletek.append('hozzáférés ellenőrizve: ' + ', '.join(sikeres))
             if fuggo:
                 reszletek.append('meghívó elfogadására vár: ' + ', '.join(fuggo))
             if hibas:
@@ -619,15 +673,17 @@ def create_szervezeti_kituzes(request):
                 reszletek.append('jogosultság ellenőrzése sikertelen: ' + ', '.join(ellenorzes_hibas))
             if tobb_jog:
                 reszletek.append('az olvasásinál magasabb tényleges jogosultság: ' + ', '.join(tobb_jog))
+            if kevesebb_jog:
+                reszletek.append('a kértnél alacsonyabb tényleges jogosultság: ' + ', '.join(kevesebb_jog))
             try:
                 diak.git.update_counts_mentoralt_miatt()
             except Git.DoesNotExist:
                 logger.exception('A házifeladat-számlálók frissítése sikertelen: %s', diak.pk)
                 reszletek.append('a számlálók frissítése sikertelen: hiányzó Git-profil')
-            eredmenyek.append(f'{nev}: {repo.html_url}' + (' (' + '; '.join(reszletek) + ')' if reszletek else ''))
-        except (GithubException, requests.RequestException):
+            eredmenyek.append(f'{nev}: {repo.html_url} ({repo_allapot})\n' + '\n'.join(reszletek))
+        except (GithubException, requests.RequestException) as hiba:
             logger.exception('GitHub-repó létrehozása vagy lekérése sikertelen: %s', repo_nev)
-            eredmenyek.append(f'{nev}: a {repo_nev} repó létrehozása vagy lekérése sikertelen.')
+            eredmenyek.append(f'{nev}: {repo_nev}: {muvelet} sikertelen: {github_hiba_reszletei(hiba, token)}')
     return Response({'uzenet': 'Szervezeti kitűzés eredménye:\n' + '\n'.join(eredmenyek)})
 
 #####################################

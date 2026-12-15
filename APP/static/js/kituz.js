@@ -58,43 +58,57 @@ async function create_kituzes(){
 async function create_szervezeti_kituzes(){
     const gombok = [document.querySelector('#kituz'), document.querySelector('#szervezeti-kituz')];
     const allapot = document.querySelector('#szervezeti-allapot');
+    const naplo = document.querySelector('#szervezeti-naplo');
     if (!confirm('A kitűzés privát GitHub-repókat és hozzáféréseket hoz létre. Folytatod?')) return;
     gombok.forEach(gomb => gomb.disabled = true);
+    naplo.value = '';
+    function naplozas(uzenet, hiba = false) {
+        naplo.value += (naplo.value ? '\n\n' : '') + uzenet;
+        naplo.scrollTop = naplo.scrollHeight;
+        if (hiba) console.error(uzenet);
+        else console.log(uzenet);
+    }
     const adatok = {
         feladatid: document.querySelector('#feladat').value,
         csoportid: document.querySelector('#csoport').value,
         hatarido: document.querySelector('#hatarido').value,
     };
-    const eredmenyek = [];
     async function kuldes(szotar) {
         const response = await fetch(`${window.location.origin}/${hazioldalurl()}/api/post/kituzes/szervezeti/`, {
             method: 'POST',
             headers: {'Content-type': 'application/json', 'X-CSRFToken': csrftoken},
             body: JSON.stringify(szotar),
         });
-        const eredmeny = await response.json();
-        if (!response.ok) throw new Error(eredmeny.uzenet || 'Váratlan szerverhiba.');
+        const szoveg = await response.text();
+        let eredmeny;
+        try {
+            eredmeny = JSON.parse(szoveg);
+        } catch (hiba) {
+            throw new Error(`A szerver nem JSON-választ adott (HTTP ${response.status}).`);
+        }
+        if (!response.ok) throw new Error(`HTTP ${response.status}: ${eredmeny.uzenet || 'Váratlan szerverhiba.'}`);
         return eredmeny;
     }
     try {
         allapot.textContent = 'Adatok ellenőrzése…';
+        naplozas('Szervezeti kitűzés: adatok ellenőrzése.');
         const elokeszites = await kuldes({...adatok, elokeszites: true});
+        naplozas(`Ellenőrzés kész, ${elokeszites.diakok.length} tanuló feldolgozása következik.`);
         for (const [index, diak] of elokeszites.diakok.entries()) {
             allapot.textContent = `Feldolgozás: ${index + 1}/${elokeszites.diakok.length} – ${diak.nev}. Kérlek, ne zárd be az oldalt.`;
+            naplozas(allapot.textContent);
             try {
                 const eredmeny = await kuldes({...adatok, diakid: diak.id});
-                eredmenyek.push(eredmeny.uzenet);
+                naplozas(eredmeny.uzenet);
             } catch (hiba) {
-                console.error('Szervezeti kitűzés sikertelen:', hiba);
-                eredmenyek.push(`${diak.nev}: ${hiba.message} A repó már létrejöhetett; ellenőrizd az eredményt újrapróbálás előtt.`);
+                naplozas(`${diak.nev}: ${hiba.message} A repó már létrejöhetett; ellenőrizd az eredményt újrapróbálás előtt.`, true);
             }
         }
         allapot.textContent = 'A feldolgozás befejeződött.';
-        alert(eredmenyek.join('\n\n'));
+        naplozas(allapot.textContent);
     } catch (hiba) {
-        console.error('Szervezeti kitűzés sikertelen:', hiba);
         allapot.textContent = 'A feldolgozás nem indult el.';
-        alert(hiba.message || 'Az ellenőrzés sikertelen.');
+        naplozas(hiba.message || 'Az ellenőrzés sikertelen.', true);
     } finally {
         gombok.forEach(gomb => gomb.disabled = false);
     }
