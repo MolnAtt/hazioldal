@@ -2,12 +2,13 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.http import HttpRequest, HttpResponse, HttpResponseForbidden
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseForbidden
 from .models import *
 from django.contrib.auth.models import Group, User
 from django.contrib.auth.decorators import user_passes_test
 from APP.seged import *
 from django.utils import timezone
+from django.urls import reverse
 from datetime import datetime
 import pytz
 import local_settings
@@ -82,7 +83,7 @@ def kezdolap(request: HttpRequest) -> HttpResponse:
         {'felirat': 'Napló', 'link': '/naplo/', 'aktiv': True},
         {'felirat': 'Házi feladatok', 'link': '/hazioldal/mentoralt/ellenorzes/', 'aktiv': Git.objects.filter(user=request.user).exists()},
         {'felirat': 'Közösségi szolgálat', 'link': '/hazioldal/kozossegi_szolgalat/', 'aktiv': True},
-        {'felirat': 'Kampányok', 'link': '/hazioldal/kampany/', 'aktiv': False},
+        {'felirat': 'Kampányok', 'link': reverse('kampanyok'), 'aktiv': tagja(request.user, ['adminisztrator'])},
     ]
 
     return render(request, 'kezdolap.html', {'kartyak': [k for k in KEZDOLAP_KARTYAK if k['aktiv']]})
@@ -703,9 +704,18 @@ def uj_tanar_ellenorzes(request:HttpRequest, ev1:int, ev2:int, csoport:str) -> H
 
 @login_required
 @user_passes_test(lambda user : tagja(user, ["adminisztrator"]))
-def kampany(request:HttpRequest, kampanyid:int) -> HttpResponse:
-    if not(a_kampany := Kampany.objects.filter(id=kampanyid).first()):
-        return HttpResponse('nincs ilyen id-val kampány')
+def kampanyok(request: HttpRequest) -> HttpResponse:
+    return render(request, 'kampanyok.html', {'kampanyok': Kampany.objects.order_by('nev', 'pk')})
+
+
+@login_required
+@user_passes_test(lambda user : tagja(user, ["adminisztrator"]))
+def kampany(request: HttpRequest, slug: str) -> HttpResponse:
+    a_kampany = Kampany.objects.filter(slug=slug).first()
+    if a_kampany is None and slug.isascii() and slug.isdecimal() and len(slug) <= 18:
+        a_kampany = get_object_or_404(Kampany, pk=int(slug))
+    if a_kampany is None:
+        raise Http404
     return render(request, 'kampany.html', {'a_kampany':a_kampany})
 
 

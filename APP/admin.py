@@ -274,5 +274,6 @@ admin.site.register(HaziCsoport, HaziCsoportAdmin)
 
 class KampanyAdmin(admin.ModelAdmin):
     filter_horizontal = ['feladatai',]
+    prepopulated_fields = {'slug': ('nev',)}
 
 admin.site.register(Kampany, KampanyAdmin)

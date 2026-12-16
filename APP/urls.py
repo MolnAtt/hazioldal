@@ -30,7 +30,8 @@ urlpatterns = [
     path('kozossegi_szolgalat/atvaltas/', kozossegi_szolgalat_atvaltas, name='kozossegi_szolgalat_atvaltas'),
     path('kozossegi_szolgalat/atvaltas/<int:userid>/', kozossegi_szolgalat_atvaltas, name='kozossegi_szolgalat_user_atvaltas'),
     path('fiok/', fiok),
-    path('kampany/<int:kampanyid>/', kampany),
+    path('kampany/', kampanyok, name='kampanyok'),
+    path('kampany/<str:slug>/', kampany, name='kampany'),
     path('adminisztracio/', adminisztracio),
     path('adminisztracio/feladat-slugok/', feladat_slugok, name='feladat_slugok'),
 ]

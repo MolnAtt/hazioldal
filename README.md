@@ -36,6 +36,13 @@ Ismétléskor a már létező privát repót használja; a hiányos művelet új
 Feldolgozás közben az oldalt nyitva kell tartani.
 A részletes, másolható eredmény a kitűzés oldalán és a böngésző konzoljában jelenik meg.
 
+## Kampányok
+
+A kampányok listája és részletei az adminisztrátoroknak érhetők el.
+A kampányokat az adminisztrációban lehet szerkeszteni; a slug egyedi, és a
+részletező oldal címében szerepel. A slug mező bevezetése után a meglévő
+kampányok slugját az adminisztrációban be kell állítani.
+
 ## Contributing - Hogyan tudok közreműködni?
 [Kattints ide](CONTRIBUTING.md) a közreműködéssel kapcsolatos útmutatáshoz
 

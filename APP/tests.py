@@ -17,7 +17,7 @@ from github import GithubException
 from PIL import Image
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from APP.models import AIModel, Feladat, Git, Hf, Kituzes, Mentoral, Nyelv
+from APP.models import AIModel, Feladat, Git, Hf, Kampany, Kituzes, Mentoral, Nyelv
 from APP.templatetags.repofilterek import markdown
 from APP.views import feladat_slugok, kezdolap, kozossegi_szolgalat_user, ujhf
 from APP.views_api import create_szervezeti_kituzes
@@ -64,6 +64,42 @@ class KezdolapTests(TestCase):
         kezdolap(self.request)
         feliratok = [kartya['felirat'] for kartya in render.call_args.args[2]['kartyak']]
         self.assertIn('Házi feladatok', feliratok)
+
+    @patch('APP.views.render', return_value=HttpResponse())
+    def test_kampany_kartya_csak_adminisztratornak_jelenik_meg(self, render):
+        kezdolap(self.request)
+        self.assertNotIn('Kampányok', [kartya['felirat'] for kartya in render.call_args.args[2]['kartyak']])
+        self.user.groups.add(Group.objects.create(name='adminisztrator'))
+        kezdolap(self.request)
+        kartya = next(k for k in render.call_args.args[2]['kartyak'] if k['felirat'] == 'Kampányok')
+        self.assertEqual(kartya['link'], reverse('kampanyok'))
+
+
+class KampanyTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(username='admin')
+        self.admin.groups.add(Group.objects.create(name='adminisztrator'))
+        self.kampany = Kampany.objects.create(nev='Kezdő kampány', slug='kezdo', graphviz='', svg='<svg></svg>')
+        self.client.force_login(self.admin)
+
+    def test_lista_es_reszletek_sluggal(self):
+        response = self.client.get(reverse('kampanyok'))
+        self.assertContains(response, 'Kezdő kampány')
+        self.assertContains(response, reverse('kampany', args=['kezdo']))
+        response = self.client.get(reverse('kampany', args=['kezdo']))
+        self.assertContains(response, '<svg></svg>', html=True)
+        self.assertEqual(self.client.get(reverse('kampany', args=['nincs'])).status_code, 404)
+
+    def test_regi_slug_nelkuli_kampany_es_id_cim(self):
+        self.kampany.slug = None
+        self.kampany.save(update_fields=['slug'])
+        self.assertContains(self.client.get(reverse('kampanyok')), 'slugot az adminisztrációban be kell állítani')
+        self.assertContains(self.client.get(reverse('kampany', args=[str(self.kampany.pk)])), 'Kezdő kampány')
+
+    def test_nem_admin_nem_latja_a_kampanyokat(self):
+        self.client.force_login(User.objects.create_user(username='diak'))
+        self.assertEqual(self.client.get(reverse('kampanyok')).status_code, 302)
+        self.assertEqual(self.client.get(reverse('kampany', args=['kezdo'])).status_code, 302)
 
 
 class KijelentkezesTests(TestCase):

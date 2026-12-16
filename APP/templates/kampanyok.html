@@ -1,0 +1,34 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+  {% include 'inner_head.html' %}
+  <title>Kampányok</title>
+  <link rel="stylesheet" href="{% static 'app_naplo/css/general.css' %}">
+  <link rel="stylesheet" href="{% static 'css/general.css' %}">
+  <link rel="stylesheet" href="{% static 'css/footer.css' %}">
+  <link rel="stylesheet" href="{% static 'css/kezdolap.css' %}">
+</head>
+<body>
+  {% include 'kijelentkezes.html' %}
+  <header><h1>Kampányok</h1></header>
+  <main class="kezdolap">
+    <nav aria-label="Kampányok">
+      <ul class="kartyak">
+        {% for kampany in kampanyok %}
+        <li>
+          {% if kampany.slug %}
+          <a class="kartya" href="{% url 'kampany' kampany.slug %}">{{ kampany.nev }}</a>
+          {% else %}
+          <div class="kartya">{{ kampany.nev }}<small>A slugot az adminisztrációban be kell állítani.</small></div>
+          {% endif %}
+        </li>
+        {% empty %}
+        <li>Még nincs kampány.</li>
+        {% endfor %}
+      </ul>
+    </nav>
+  </main>
+  {% include 'footer.html' %}
+</body>
+</html>

@@ -1222,15 +1222,16 @@ class Egyes(models.Model):
 class Kampany(models.Model):
 
     nev = models.CharField(max_length=255)
+    slug = models.SlugField(max_length=255, unique=True, null=True)
     graphviz = models.TextField()
     feladatai = models.ManyToManyField(Feladat, blank=True)
     svg = models.TextField()
 
     def backup_mezonevek():
-        return ['nev', 'graphviz', 'feladatai', 'svg']    
+        return ['nev', 'graphviz', 'feladatai', 'svg', 'slug']
     
     def backup_elem(r) -> list:
-        return [r.nev, r.graphviz, id_stringlista(r.feladatai), r.svg]
+        return [r.nev, r.graphviz, id_stringlista(r.feladatai), r.svg, r.slug]
 
     def backup():
         backup(Kampany, 'Kampany')
