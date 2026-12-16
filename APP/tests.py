@@ -17,7 +17,7 @@ from github import GithubException
 from PIL import Image
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from APP.models import AIModel, Feladat, Git, Hf, Kampany, Kituzes, Mentoral, Nyelv
+from APP.models import AIModel, Feladat, Git, HaziCsoport, Hf, Kampany, Kituzes, Mentoral, Nyelv
 from APP.templatetags.repofilterek import markdown
 from APP.views import feladat_slugok, kezdolap, kozossegi_szolgalat_user, ujhf
 from APP.views_api import create_szervezeti_kituzes
@@ -263,9 +263,13 @@ class AIBiralatFelulettests(TestCase):
 
 class SzervezetiKituzesTests(TestCase):
     def setUp(self):
+        evfolyam = patch('APP.models.evfolyam_szamitas', return_value=11)
+        evfolyam.start()
+        self.addCleanup(evfolyam.stop)
         self.tanar = User.objects.create_user(username='tanar')
         self.tanar.groups.add(Group.objects.create(name='tanar'))
         self.csoport = Group.objects.create(name='22.F')
+        HaziCsoport.objects.create(group=self.csoport, ev=22, szekcio='F', tagozat='info', egyeb='')
         self.diak = User.objects.create_user(username='diak', last_name='Nagy', first_name='Ágnes')
         self.diak.groups.add(self.csoport)
         Git.objects.create(user=self.diak, username='diak-gh', email='', platform='')
@@ -300,11 +304,71 @@ class SzervezetiKituzesTests(TestCase):
 
     @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
     @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Github')
+    def test_hianyzo_hazicsoport_es_evfolyam(self, github):
+        hazicsoport = self.csoport.hazicsoport
+        self.data['elokeszites'] = True
+        with patch('APP.models.evfolyam_szamitas', return_value=None):
+            self.assertIn('évfolyamra', self.ker().data['uzenet'])
+        hazicsoport.delete()
+        self.assertIn('nem tartozik házicsoport', self.ker().data['uzenet'])
+        github.assert_not_called()
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
+    @patch('APP.views_api.Github')
+    def test_meglevo_regi_nevu_repo_ujrahasznalata(self, github, frissites):
+        szervezet = github.return_value.get_organization.return_value
+        repo = szervezet.get_repo.return_value
+        repo.private = True
+        repo.html_url = 'https://github.com/iskola/11f-3000J-nagy-agnes'
+        repo.add_to_collaborators.return_value = object()
+        self.ker()
+        hf = Hf.objects.get()
+        hf.url = 'https://github.com/iskola/22_f-3000J-nagy-agnes'
+        hf.save(update_fields=['url'])
+        repo.html_url = hf.url
+        szervezet.get_repo.reset_mock()
+
+        with patch('APP.models.evfolyam_szamitas', return_value=12):
+            self.ker()
+
+        szervezet.get_repo.assert_called_once_with('22_f-3000J-nagy-agnes')
+        szervezet.create_repo.assert_not_called()
+        hf.refresh_from_db()
+        self.assertEqual(hf.url, repo.html_url)
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+    @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
+    @patch('APP.views_api.Github')
+    def test_mas_szervezet_repojat_nem_irja_felul(self, github, frissites):
+        szervezet = github.return_value.get_organization.return_value
+        repo = szervezet.get_repo.return_value
+        repo.private = True
+        repo.html_url = 'https://github.com/iskola/11f-3000J-nagy-agnes'
+        repo.add_to_collaborators.return_value = object()
+        self.ker()
+        hf = Hf.objects.get()
+        hf.url = 'https://github.com/masik/repo'
+        hf.save(update_fields=['url'])
+        szervezet.get_repo.reset_mock()
+
+        response = self.ker()
+
+        self.assertIn('másik vagy érvénytelen repó', response.data['uzenet'])
+        szervezet.get_repo.assert_not_called()
+        hf.refresh_from_db()
+        self.assertEqual(hf.url, 'https://github.com/masik/repo')
+
+    @patch('APP.views_api.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+    @patch('APP.views_api.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
     @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
     @patch('APP.views_api.Github')
     @patch('APP.views_api.requests.get')
     def test_repok_jogosultsagok_es_ujraprobalas(self, get, github, frissites):
-        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/11f-3000J-nagy-agnes')
         repo.add_to_collaborators.side_effect = [None, object(), None, None]
         repo.get_collaborator_permission.side_effect = ['write', 'write', 'read']
         get.return_value.status_code = 200
@@ -321,7 +385,7 @@ class SzervezetiKituzesTests(TestCase):
         repo.add_to_collaborators.assert_any_call('diak-gh', permission='push')
         repo.add_to_collaborators.assert_any_call('mentor-gh', permission='pull')
         get.assert_called_once_with(
-            'https://api.github.com/repos/iskola/22_f-3000J-nagy-agnes/collaborators/mentor-gh/permission',
+            'https://api.github.com/repos/iskola/11f-3000J-nagy-agnes/collaborators/mentor-gh/permission',
             headers={'Authorization': 'Bearer test-token', 'Accept': 'application/vnd.github+json'},
             timeout=15,
             allow_redirects=False,
@@ -334,7 +398,7 @@ class SzervezetiKituzesTests(TestCase):
     @patch('APP.views_api.Github')
     @patch('APP.views_api.requests.get')
     def test_triage_mentor_jog_jelzese(self, get, github, frissites):
-        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/11f-3000J-nagy-agnes')
         repo.add_to_collaborators.return_value = None
         repo.get_collaborator_permission.side_effect = ['write', 'read']
         github.return_value.get_organization.return_value.get_repo.return_value = repo
@@ -351,7 +415,7 @@ class SzervezetiKituzesTests(TestCase):
     @patch('APP.views_api.Github')
     @patch('APP.views_api.requests.get')
     def test_hianyzo_szerepkor_hibat_jelez(self, get, github, frissites):
-        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/11f-3000J-nagy-agnes')
         repo.add_to_collaborators.return_value = None
         repo.get_collaborator_permission.side_effect = ['write', 'read']
         github.return_value.get_organization.return_value.get_repo.return_value = repo
@@ -372,13 +436,13 @@ class SzervezetiKituzesTests(TestCase):
         szervezet.get_repo.side_effect = GithubException(404, {'message': 'Not Found'}, None)
         repo = szervezet.create_repo.return_value
         repo.private = True
-        repo.html_url = 'https://github.com/iskola/22_f-3000J-nagy-agnes'
+        repo.html_url = 'https://github.com/iskola/11f-3000J-nagy-agnes'
         repo.add_to_collaborators.return_value = None
         repo.get_collaborator_permission.side_effect = ['write', 'admin']
 
         response = self.ker()
 
-        szervezet.create_repo.assert_called_once_with('22_f-3000J-nagy-agnes', private=True)
+        szervezet.create_repo.assert_called_once_with('11f-3000J-nagy-agnes', private=True)
         self.assertIn('magasabb tényleges jogosultság: mentor-gh', response.data['uzenet'])
         self.assertEqual(Hf.objects.get().url, repo.html_url)
 
@@ -398,7 +462,7 @@ class SzervezetiKituzesTests(TestCase):
     @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
     @patch('APP.views_api.Github')
     def test_sikertelen_jogosultsag_kijelzese(self, github, frissites):
-        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/11f-3000J-nagy-agnes')
         repo.add_to_collaborators.side_effect = [
             None,
             GithubException(403, {
@@ -426,7 +490,7 @@ class SzervezetiKituzesTests(TestCase):
     @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
     @patch('APP.views_api.Github')
     def test_jogosultsag_lekerdezes_hibaja_nem_meghivasi_hiba(self, github, frissites):
-        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/11f-3000J-nagy-agnes')
         repo.add_to_collaborators.return_value = None
         repo.get_collaborator_permission.side_effect = [
             'write', GithubException(403, {'message': 'No permission'}, None),
@@ -444,7 +508,7 @@ class SzervezetiKituzesTests(TestCase):
     @patch('APP.views_api.Git.update_counts_mentoralt_miatt')
     @patch('APP.views_api.Github')
     def test_diak_alacsonyabb_jog_jelzese(self, github, frissites):
-        repo = MagicMock(private=True, html_url='https://github.com/iskola/22_f-3000J-nagy-agnes')
+        repo = MagicMock(private=True, html_url='https://github.com/iskola/11f-3000J-nagy-agnes')
         repo.add_to_collaborators.side_effect = [None, object()]
         repo.get_collaborator_permission.return_value = 'read'
         github.return_value.get_organization.return_value.get_repo.return_value = repo

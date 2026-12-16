@@ -3,7 +3,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from datetime import datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 import logging
 import re
 import local_settings
@@ -15,7 +15,7 @@ from django.utils.text import slugify
 from github import Auth, Github, GithubException
 from APP.seged import dictzip, get_or_error, tagja
 
-from .models import Git, Kituzes, Temakor, Feladat, Hf, Mo, Biralat, Mentoral, Egyes, Haladek_kerelem
+from .models import Git, HaziCsoport, Kituzes, Temakor, Feladat, Hf, Mo, Biralat, Mentoral, Egyes, Haladek_kerelem
 from django.contrib.auth.models import User, Group
 
 logger = logging.getLogger(__name__)
@@ -541,9 +541,14 @@ def create_szervezeti_kituzes(request):
     if not token or not szervezet_neve:
         return Response({'uzenet': 'A GitHub szervezeti beállítások hiányoznak.'}, status=503)
 
-    csoport_slug = slugify(csoport.name.replace('.', '_')).replace('-', '_')
-    if not csoport_slug or not feladat.slug:
-        return Response({'uzenet': 'A csoportnak és a feladatnak érvényes névre, illetve slugra van szüksége.'}, status=400)
+    hazicsoport = HaziCsoport.objects.filter(group=csoport).first()
+    if not hazicsoport:
+        return Response({'uzenet': 'A kiválasztott csoporthoz nem tartozik házicsoport.'}, status=400)
+    evfolyam = hazicsoport.evfolyam
+    szekcio = slugify(hazicsoport.szekcio)
+    if evfolyam is None or not szekcio or not feladat.slug:
+        return Response({'uzenet': 'A házicsoportnak érvényes évfolyamra és szekcióra, a feladatnak slugra van szüksége.'}, status=400)
+    csoport_slug = f'{evfolyam}{szekcio}'
 
     diakok = list(User.objects.filter(groups=csoport).select_related('git').order_by('pk'))
     if not diakok:
@@ -609,6 +614,17 @@ def create_szervezeti_kituzes(request):
         nev = diak.get_full_name() or diak.username
         muvelet = 'repó lekérése'
         try:
+            meglevo_hf = Hf.objects.filter(kituzes=kituzes, user=diak, hatarido=hatarido).first()
+            if meglevo_hf and meglevo_hf.url != 'https://github.com/':
+                url = urlsplit(meglevo_hf.url)
+                reszek = url.path.strip('/').split('/')
+                if (url.scheme != 'https' or url.netloc.lower() != 'github.com'
+                        or url.query or url.fragment or len(reszek) != 2
+                        or reszek[0].lower() != szervezet_neve.lower()
+                        or not re.fullmatch(r'[A-Za-z0-9_.-]{1,100}', reszek[1])):
+                    eredmenyek.append(f'{nev}: a meglévő házihoz másik vagy érvénytelen repó tartozik: {meglevo_hf.url}; nem módosult.')
+                    continue
+                repo_nev = reszek[1]
             try:
                 repo = szervezet.get_repo(repo_nev)
                 repo_allapot = 'meglévő privát repó'

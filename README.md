@@ -33,6 +33,9 @@ A kitűzés privát repókat használ, a diákoknak írási, a mentoroknak olvas
 ad. A GitHub-meghívókat a címzetteknek el kell fogadniuk. Az eredmény jelzi a
 függő meghívásokat, a hibákat és a mentorok esetleges magasabb tényleges jogait.
 Ismétléskor a már létező privát repót használja; a hiányos művelet újrapróbálható.
+Az új repók neve `évfolyam` + `szekció` + `-feladat-slug-diák-slug`, például
+`11f-3000J-nagy-agnes`. Az évfolyam az aktuális tanév szerint változik; a már
+kitűzött házifeladatok korábban rögzített repója újrapróbáláskor megmarad.
 Feldolgozás közben az oldalt nyitva kell tartani.
 A részletes, másolható eredmény a kitűzés oldalán és a böngésző konzoljában jelenik meg.
 
