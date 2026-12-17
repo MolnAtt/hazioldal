@@ -3,6 +3,7 @@ from django import forms
 from django.contrib.admin.widgets import FilteredSelectMultiple
 from django.core.exceptions import PermissionDenied
 from .models import AIModel, Nyelv, Git,Tanit, Mentoral, Temakor, Feladat, Kituzes, Hf, Mo, Biralat, Egyes, Haladek_kerelem, HaziCsoport, Kampany
+from .szervezeti_torles import szervezeti_torles
 
 from datetime import timedelta
 from APP.seged import *
@@ -189,6 +190,7 @@ class KituzesAdmin(admin.ModelAdmin):
         halasztas_7,
         halasztas_eddig,
         halasztas_tegnapig,
+        szervezeti_torles,
     ]
 
 

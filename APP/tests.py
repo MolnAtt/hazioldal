@@ -17,7 +17,7 @@ from github import GithubException
 from PIL import Image
 from rest_framework.test import APIRequestFactory, force_authenticate
 
-from APP.models import AIModel, Feladat, Git, HaziCsoport, Hf, Kampany, Kituzes, Mentoral, Nyelv
+from APP.models import AIModel, Biralat, Feladat, Git, HaziCsoport, Hf, Kampany, Kituzes, Mentoral, Mo, Nyelv
 from APP.templatetags.repofilterek import markdown
 from APP.views import feladat_slugok, kezdolap, kozossegi_szolgalat_user, ujhf
 from APP.views_api import create_szervezeti_kituzes
@@ -535,6 +535,146 @@ class SzervezetiKituzesTests(TestCase):
     def test_diak_nem_indithatja(self, github):
         response = self.ker(self.diak)
         self.assertEqual(response.status_code, 403)
+        github.assert_not_called()
+
+
+@patch('APP.szervezeti_torles.local_settings.GITHUB_TOKEN', 'test-token', create=True)
+@patch('APP.szervezeti_torles.local_settings.GITHUB_ORGANISATION', 'iskola', create=True)
+class SzervezetiTorlesTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_superuser('admin', 'admin@example.com', 'test')
+        self.client.force_login(self.admin)
+        self.diak = User.objects.create_user('diak')
+        Git.objects.create(user=self.diak, username='diak', email='', platform='')
+        csoport = Group.objects.create(name='11f')
+        feladat = Feladat.objects.create(nev='Feladat', slug='f', url='https://example.com')
+        self.kituzes = Kituzes.objects.create(tanar=self.admin, group=csoport, feladat=feladat)
+        self.hf = Hf.objects.create(kituzes=self.kituzes, user=self.diak, hatarido=timezone.now(),
+                                    url='https://github.com/iskola/repo')
+        self.mo = Mo.objects.create(hf=self.hf, szoveg='megoldás')
+        self.biralat = Biralat.objects.create(mo=self.mo, mentor=self.admin, szoveg='ok', itelet='Elfogadva',
+                                             kozossegi_szolgalati_percek=0)
+        self.url = reverse('admin:APP_kituzes_changelist')
+        self.data = {'action': 'szervezeti_torles', '_selected_action': [str(self.kituzes.pk)]}
+
+    def megerosites(self):
+        response = self.client.post(self.url, self.data)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'iskola')
+        return {**self.data, 'megerosit': '1', 'snapshot': response.context['snapshot']}
+
+    @patch('APP.szervezeti_torles.Git.update_counts_mentoralt_miatt')
+    @patch('APP.szervezeti_torles.Github')
+    def test_megerosites_utan_repo_es_kaszkad_torles(self, github, frissites):
+        data = self.megerosites()
+        github.assert_not_called()
+        repo = github.return_value.get_organization.return_value.get_repo.return_value
+        repo.private = True
+        repo.full_name = 'iskola/repo'
+        self.client.post(self.url, data)
+        repo.delete.assert_called_once_with()
+        self.assertFalse(Kituzes.objects.filter(pk=self.kituzes.pk).exists())
+        self.assertFalse(Hf.objects.filter(pk=self.hf.pk).exists())
+        self.assertFalse(Mo.objects.filter(pk=self.mo.pk).exists())
+        self.assertFalse(Biralat.objects.filter(pk=self.biralat.pk).exists())
+        frissites.assert_called_once()
+
+    @patch('APP.szervezeti_torles.Github')
+    def test_github_hiba_eseten_minden_adat_megmarad(self, github):
+        data = self.megerosites()
+        repo = github.return_value.get_organization.return_value.get_repo.return_value
+        repo.private = True
+        repo.full_name = 'iskola/repo'
+        repo.delete.side_effect = GithubException(403, {'message': 'Forbidden'}, None)
+        response = self.client.post(self.url, data, follow=True)
+        self.assertContains(response, 'GitHub-törlés sikertelen')
+        self.assertTrue(Kituzes.objects.filter(pk=self.kituzes.pk).exists())
+        self.assertTrue(Biralat.objects.filter(pk=self.biralat.pk).exists())
+
+    @patch('APP.szervezeti_torles.Git.update_counts_mentoralt_miatt')
+    @patch('APP.szervezeti_torles.Github')
+    def test_404_ujraprobalkozaskor_toroltnek_szamit(self, github, frissites):
+        data = self.megerosites()
+        github.return_value.get_organization.return_value.get_repo.side_effect = GithubException(404, {}, None)
+        self.client.post(self.url, data)
+        self.assertFalse(Kituzes.objects.filter(pk=self.kituzes.pk).exists())
+
+    @patch('APP.szervezeti_torles.Git.update_counts_mentoralt_miatt')
+    @patch('APP.szervezeti_torles.Github')
+    def test_reszleges_hiba_utan_ujraprobalhato(self, github, frissites):
+        masik_diak = User.objects.create_user('masik')
+        Git.objects.create(user=masik_diak, username='masik', email='', platform='')
+        Hf.objects.create(kituzes=self.kituzes, user=masik_diak, hatarido=timezone.now(),
+                          url='https://github.com/iskola/masik')
+        data = self.megerosites()
+        szervezet = github.return_value.get_organization.return_value
+        elso = MagicMock(private=True, full_name='iskola/repo')
+        masik = MagicMock(private=True, full_name='iskola/masik')
+        szervezet.get_repo.side_effect = [elso, GithubException(403, {'message': 'Forbidden'}, None)]
+        self.client.post(self.url, data)
+        elso.delete.assert_called_once()
+        self.assertEqual(Hf.objects.filter(kituzes=self.kituzes).count(), 2)
+        self.assertTrue(Biralat.objects.filter(pk=self.biralat.pk).exists())
+
+        data = self.megerosites()
+        szervezet.get_repo.side_effect = [GithubException(404, {}, None), masik]
+        self.client.post(self.url, data)
+        masik.delete.assert_called_once()
+        self.assertFalse(Kituzes.objects.filter(pk=self.kituzes.pk).exists())
+
+    @patch('APP.szervezeti_torles.Git.update_counts_mentoralt_miatt')
+    @patch('APP.szervezeti_torles.Github')
+    def test_repo_nelkul_nem_hivja_a_githubot(self, github, frissites):
+        self.hf.url = 'https://github.com/'
+        self.hf.save(update_fields=['url'])
+        self.client.post(self.url, self.megerosites())
+        github.assert_not_called()
+        self.assertFalse(Kituzes.objects.filter(pk=self.kituzes.pk).exists())
+
+    @patch('APP.szervezeti_torles.Github')
+    def test_atiranyitott_repora_nem_torol(self, github):
+        data = self.megerosites()
+        repo = github.return_value.get_organization.return_value.get_repo.return_value
+        repo.private = True
+        repo.full_name = 'iskola/masik'
+        response = self.client.post(self.url, data, follow=True)
+        self.assertContains(response, 'átirányított')
+        repo.delete.assert_not_called()
+        self.assertTrue(Kituzes.objects.filter(pk=self.kituzes.pk).exists())
+
+    @patch('APP.szervezeti_torles.Github')
+    def test_masik_hazi_altal_hasznalt_repo_nem_torolheto(self, github):
+        masik = Kituzes.objects.create(tanar=self.admin, group=self.kituzes.group, feladat=self.kituzes.feladat)
+        Hf.objects.create(kituzes=masik, user=self.diak, hatarido=timezone.now(),
+                          url='https://github.com/ISKOLA/repo.git/')
+        response = self.client.post(self.url, self.data, follow=True)
+        self.assertContains(response, 'nem kijelölt')
+        github.assert_not_called()
+        self.assertTrue(Kituzes.objects.filter(pk=self.kituzes.pk).exists())
+
+    @patch('APP.szervezeti_torles.Github')
+    def test_url_megvaltozasakor_megerosites_ervenytelen(self, github):
+        data = self.megerosites()
+        self.hf.url = 'https://github.com/iskola/masik'
+        self.hf.save(update_fields=['url'])
+        response = self.client.post(self.url, data, follow=True)
+        self.assertContains(response, 'adatai megváltoztak')
+        github.assert_not_called()
+
+    @patch('APP.szervezeti_torles.Github')
+    def test_uj_megoldas_eseten_uj_megerosites_szukseges(self, github):
+        data = self.megerosites()
+        Mo.objects.create(hf=self.hf, szoveg='új megoldás')
+        response = self.client.post(self.url, data, follow=True)
+        self.assertContains(response, 'adatai megváltoztak')
+        github.assert_not_called()
+
+    @patch('APP.szervezeti_torles.Github')
+    def test_mas_szervezet_repoja_nem_torolheto(self, github):
+        self.hf.url = 'https://github.com/masik/repo'
+        self.hf.save(update_fields=['url'])
+        response = self.client.post(self.url, self.data, follow=True)
+        self.assertContains(response, 'Nem a beállított szervezethez tartozó')
         github.assert_not_called()
 
 

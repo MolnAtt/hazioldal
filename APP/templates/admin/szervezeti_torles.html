@@ -1,0 +1,22 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+{% block content %}
+<p>Az alábbi kitűzések, házik, megoldások és bírálatok, valamint a felsorolt GitHub-repók törlődnek.</p>
+<p><strong>A repók törlése nem vonható vissza az alkalmazásból. A GitHub 404-es válaszát a rendszer már törölt repónak tekinti, bár az hozzáférési hibát is jelenthet.</strong></p>
+<h2>Szervezet: {{ szervezet }}</h2>
+<ul>{% for repo in repok %}<li>{{ repo }}</li>{% empty %}<li>Nincs szervezeti repó.</li>{% endfor %}</ul>
+<h2>Törlendő adatok</h2>
+<ul>{% for model, count in model_count %}<li>{{ model }}: {{ count }}</li>{% endfor %}</ul>
+<ul>{{ deleted_objects|unordered_list }}</ul>
+<form method="post">
+  {% csrf_token %}
+  {% for kituzes in kituzesek %}
+  <input type="hidden" name="{{ action_checkbox_name }}" value="{{ kituzes.pk }}">
+  {% endfor %}
+  <input type="hidden" name="action" value="szervezeti_torles">
+  <input type="hidden" name="snapshot" value="{{ snapshot }}">
+  <input type="hidden" name="megerosit" value="1">
+  <input type="submit" value="Igen, törlöm a kitűzéseket és a repókat">
+  <a href="../" class="button cancel-link">Mégse</a>
+</form>
+{% endblock %}

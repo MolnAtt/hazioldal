@@ -38,6 +38,11 @@ Az új repók neve `évfolyam` + `szekció` + `-feladat-slug-diák-slug`, péld�
 kitűzött házifeladatok korábban rögzített repója újrapróbáláskor megmarad.
 Feldolgozás közben az oldalt nyitva kell tartani.
 A részletes, másolható eredmény a kitűzés oldalán és a böngésző konzoljában jelenik meg.
+A kitűzések adminisztrációjában a „Szervezeti törlés” külön megerősítés után
+a kapcsolódó adatokat és szervezeti repókat is törli. A máshol használt vagy
+más szervezethez tartozó repókat nem törli. GitHub-hiba esetén a kitűzés
+megmarad, de a már törölt repók nem állnak helyre. Újrapróbáláskor a GitHub
+404-es válasza töröltnek számít, bár hozzáférési problémát is jelenthet.
 
 ## Kampányok
 
